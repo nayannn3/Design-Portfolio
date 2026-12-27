@@ -4,15 +4,34 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#FAFAF8">
-  <title>Nivesh Nayan</title>
+  <title>Nivesh Nayan — Product Design Portfolio</title>
+  <meta name="description" content="I’m Nivesh Nayan, a product designer. Explore my case studies, the sketches and research behind them, and the things that inspire my work.">
+  <link rel="canonical" href="https://nayannn3.github.io/portfolio/">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://nayannn3.github.io/portfolio/">
+  <meta property="og:title" content="Nivesh Nayan — Product Designer">
+  <meta property="og:description" content="Step inside my creative process, explore product design case studies and see what inspires me.">
+  <meta property="og:image" content="https://nayannn3.github.io/portfolio/assets/nivesh-nayan.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Nivesh Nayan, product designer, beside a stippled brain with red neural connections and a blue spark.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Nivesh Nayan — Product Designer">
+  <meta name="twitter:description" content="Step inside my creative process, explore product design case studies and see what inspires me.">
+  <meta name="twitter:image" content="https://nayannn3.github.io/portfolio/assets/nivesh-nayan.jpg">
+  <meta name="twitter:image:alt" content="Nivesh Nayan, product designer, beside a stippled brain with red neural connections and a blue spark.">
+  <link rel="preload" href="assets/brain.webp" as="image" fetchpriority="high">
   <script>
-// Runs before the stylesheet, so a saved dark theme is there for the first paint.
-// "motion" turns on the type animations; text waiting to be animated stays hidden until js/motion.js has
-// prepared it ("split-ready"), and appears anyway after 3 s if that script never runs.
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  document.documentElement.classList.add('motion');
-  setTimeout(() => document.documentElement.classList.add('split-ready'), 3000);
-}
+// Set preferences before layout so the first paint already has the right theme and page length.
+const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
+const motionKey = 'portfolio-motion';
+let motionOverride;
+try { motionOverride = localStorage.getItem(motionKey); } catch { /* Use the system setting. */ }
+if (motionOverride !== 'reduced' && motionOverride !== 'full') motionOverride = null;
+document.documentElement.dataset.motion = motionOverride || (motionQuery.matches ? 'reduced' : 'full');
+
 const setPortfolioTheme = (() => {
   const key = 'portfolio-theme';
   const root = document.documentElement;
@@ -36,12 +55,10 @@ const setPortfolioTheme = (() => {
 
 </script>
   <link rel="preload" href="fonts/outfit-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="js/brain-model.js" as="script" fetchpriority="high">
   <link rel="stylesheet" href="css/site.css">
   <script defer src="js/palette.js"></script>
   <script defer src="js/motion.js"></script>
   <script defer src="js/brain.js"></script>
-  <script defer src="js/brain-model.js"></script>
   <script defer src="js/vendor/pull-cord.js"></script>
   <script defer src="js/growth.js"></script>
   <script defer src="js/canvas.js"></script>
@@ -53,6 +70,7 @@ const setPortfolioTheme = (() => {
   <div class="brain-glow"><i></i></div>
   <div id="scene">
     <div id="art">
+      <img class="brain-poster" src="assets/brain.webp" width="954" height="774" fetchpriority="high" alt="">
       <div id="model">
         <canvas id="surface"></canvas>
         <canvas id="signals"></canvas>
@@ -65,6 +83,9 @@ const setPortfolioTheme = (() => {
   <div class="gr-index"><span>01</span><i></i>04</div>
 </div>
 <div class="page">
+  <button type="button" class="motion-toggle" role="switch" aria-checked="false" hidden>
+    <span aria-hidden="true"></span>Reduce motion
+  </button>
   <div class="cord-slot">
     <div class="fui fui-pull-cord pcd">
       <span class="pcd-mount" aria-hidden="true"></span>
@@ -89,34 +110,38 @@ const setPortfolioTheme = (() => {
     <a href="#contact">Contact</a>
   </nav>
   <section class="hero" id="hero">
-    <h1 class="copy" data-split="words" data-split-blur>Hi, I'm Nivesh! <span class="soft">a product designer and this page is an extention of myself, a piece of my brain.</span></h1>
+    <h1 class="copy">
+      <span class="identity"><span class="name">Hi, I'm Nivesh!</span> <span class="role">a product designer</span></span>
+      <span class="soft"><span class="join">and </span>this page is an extention of myself, a piece of my brain.</span>
+    </h1>
     <button class="brain-hint" type="button" hidden>Tap a neuron</button>
     <p class="cue" aria-hidden="true">Scroll</p>
   </section>
   <div class="runway" aria-hidden="true"></div>
-  <!-- The growth sequence after the brain (js/growth.js). The pictures are drawn on the fixed .growth-layer;
-       the captions shown beside each circle are read from this list. Placeholder captions: replace with your own words. -->
+  <!-- One set of descriptions and captions for both the animated and static story. -->
   <section class="growth" id="growth" aria-labelledby="growth-title">
-    <h2 class="sr" id="growth-title">How an idea grows</h2>
-    <ol class="sr">
-      <li>A seed sprouts and becomes a sapling. <span data-caption>Every idea starts as a seed.</span></li>
-      <li>An egg cracks, a chick hatches and becomes a bird in flight. <span data-caption>Then it breaks out and learns to fly.</span></li>
-      <li>A leaf&rsquo;s veins become the branches of a tree. <span data-caption>Small details branch into whole systems.</span></li>
-      <li>A ball gains a moon, becomes Earth, then the solar system, then the Milky Way. <span data-caption>And sometimes it grows much bigger than me.</span></li>
+    <h2 id="growth-title">How an idea grows</h2>
+    <ol role="list">
+      <li><span class="sr">A seed sprouts and becomes a sapling. </span><span data-caption>Every idea starts as a seed.</span></li>
+      <li><span class="sr">An egg cracks, a chick hatches and becomes a bird in flight. </span><span data-caption>Then it breaks out and learns to fly.</span></li>
+      <li><span class="sr">A leaf&rsquo;s veins become the branches of a tree. </span><span data-caption>Small details branch into whole systems.</span></li>
+      <li><span class="sr">A ball gains a moon, becomes Earth, then the solar system, then the Milky Way. </span><span data-caption>And sometimes it grows much bigger than me.</span></li>
     </ol>
   </section>
   <section class="work" id="see-my-work" aria-labelledby="work-title">
     <div class="work-head">
-      <h2 class="work-title" id="work-title" data-split="chars">See my work</h2>
-      <a class="go" id="go" href="#work" data-roll>Go <span aria-hidden="true">&rarr;</span></a>
+      <h2 class="work-title" id="work-title">See my work</h2>
+      <a class="action go" id="go" href="#work">View all <span class="arrow" aria-hidden="true">&rarr;</span></a>
     </div>
     <div class="slot">
-      <div class="win" id="win" role="dialog" aria-modal="true" aria-label="Work canvas" inert>
+      <button class="preview-open" type="button" aria-label="Open full-screen work gallery" aria-haspopup="dialog" aria-controls="win"></button>
+      <div class="work-preview cv-list" inert></div>
+      <div class="win" id="win" role="dialog" aria-modal="true" aria-label="Work gallery" inert>
         <div class="cv-view" id="cv-view">
-          <div class="cv-world" id="cv-world" aria-hidden="true"></div>
-          <div class="cv-list sr" id="cv-list" role="region" aria-label="All work"></div>
-          <p class="cv-label" aria-hidden="true"><b>See my work</b><span class="hint"> &middot; drag to explore</span></p>
           <button class="cv-close" id="cv-close" type="button" aria-label="Close the work canvas">&times;</button>
+          <div class="cv-world" id="cv-world"></div>
+          <div class="cv-list" id="cv-list" role="region" aria-label="All work" hidden></div>
+          <p class="cv-label"><b>See my work</b><span class="hint"> &middot; drag or use arrow keys</span></p>
           <div class="cv-bar" role="toolbar" aria-label="Canvas controls">
             <div class="seg" role="group" aria-label="Show">
               <button type="button" data-filter="all" aria-pressed="true">All</button>
@@ -209,9 +234,18 @@ const setPortfolioTheme = (() => {
   </section>
 
   <footer class="foot" id="contact">
-    <div>
-      <h2 data-split="chars">Nivesh Nayan</h2>
-      <a class="email" href="mailto:niveshnayan@gmail.com">niveshnayan@gmail.com</a>
+    <div class="contact-copy">
+      <h2>Have something in mind?<br>Let's make it happen.</h2>
+      <div class="email-row">
+        <a class="email" href="mailto:niveshnayan@gmail.com">niveshnayan@gmail.com</a>
+        <button class="copy-email" type="button" aria-label="Copy email address" title="Copy email address" hidden>
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true">
+            <rect x="8" y="8" width="12" height="13" rx="2"/>
+            <path d="M5 16a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2"/>
+          </svg>
+        </button>
+        <span class="copy-status" role="status"></span>
+      </div>
     </div>
     <div class="foot-flower" aria-hidden="true"></div>
     <div class="row">
@@ -244,8 +278,9 @@ const setPortfolioTheme = (() => {
       <div class="meta">
         <!-- Filled in by js/visits.js; stays hidden if the counter can't be reached. -->
         <small class="visits" id="visits" hidden><i aria-hidden="true"></i><span class="visits-n"></span> visits</small>
-        <small>&copy; 2026</small>
+        <small>&copy; 2026 Nivesh Nayan</small>
       </div>
+      <a class="action back-top" href="#hero">Back to top <span class="arrow" aria-hidden="true">&uarr;</span></a>
     </div>
   </footer>
 </div>

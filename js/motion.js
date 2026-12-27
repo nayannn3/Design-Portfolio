@@ -1,15 +1,13 @@
-// Page navigation, the cursor and the type animations. Styles are in css/site.css.
-//  - Cursor: a grainy red dot that follows the mouse with a short fading trail. It swells over anything clickable
-//    and dips when pressed. Mouse and trackpad only; touch keeps the system behaviour.
-//  - Type: elements marked data-split="words" or data-split="chars" are split into masked words (or letters) that
-//    rise into place: the hero on load, headings as they scroll into view,
-//    and a project's title each time its popup opens. Buttons marked data-roll roll their label on hover.
-// With reduced motion the navigation still tracks the visible section and the text is simply there.
+// Stable budgets keep the same grains in place when a scroll reverses.
+const portfolioMotion = {
+  compact: matchMedia('(max-width: 720px), (orientation: landscape) and (max-height: 540px)'),
+  constrained: navigator.deviceMemory <= 4 || navigator.hardwareConcurrency <= 4 || !!navigator.connection?.saveData,
+  reduced: Object.assign(new EventTarget(), {matches: document.documentElement.dataset.motion === 'reduced'})
+};
+
 (() => {
 'use strict';
 const root = document.documentElement;
-const motion = root.classList.contains('motion');   // set in the page head unless reduced motion is on
-const EASE_OUT = 'cubic-bezier(.16,1,.3,1)';
 
 /* ---------------- page navigation ---------------- */
 const links = [...document.querySelectorAll('.site-nav a')];
@@ -33,107 +31,79 @@ new ResizeObserver(measureSections).observe(document.querySelector('.page'));
 addEventListener('resize', measureSections);
 addEventListener('scroll', updateNavigation, {passive: true});
 
-/* ---------------- type ---------------- */
-function split(el) {
-  if (el.classList.contains('split')) return 0;
-  const chars = el.dataset.split === 'chars';
-  if (chars) el.setAttribute('aria-label', el.textContent.replace(/\s+/g, ' ').trim()); // read as a word, not letters
-  let i = 0;
-  const piece = text => {
-    const s = document.createElement('span');
-    s.textContent = text;
-    s.style.setProperty('--i', i++);
-    return s;
-  };
-  (function walk(node) {
-    for (const child of [...node.childNodes]) {
-      if (child.nodeType === 1) { walk(child); continue; }
-      if (child.nodeType !== 3) continue;
-      const frag = document.createDocumentFragment();
-      for (const part of child.textContent.split(/(\s+)/)) {
-        if (!part) continue;
-        if (/^\s+$/.test(part)) { frag.append(part); continue; }
-        const w = document.createElement('span');
-        w.className = 'w';
-        if (chars) {
-          w.setAttribute('aria-hidden', 'true');
-          for (const c of part) w.append(piece(c));
-        } else w.append(piece(part));
-        frag.append(w);
-      }
-      child.replaceWith(frag);
-    }
-  })(el);
-  if (chars) el.style.setProperty('--step', '26ms');
-  if (el.hasAttribute('data-split-blur')) el.classList.add('blur');
-  el.classList.add('split');
-  return i;
-}
-function reveal(el) {
-  const count = el.querySelectorAll('.w>span').length;
-  const step = parseFloat(getComputedStyle(el).getPropertyValue('--step')) || 28;
-  const delay = parseFloat(getComputedStyle(el).getPropertyValue('--delay')) || 0;
-  el.classList.remove('done');
-  // two frames: the hidden state must be painted before the change, or the browser skips the transition
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    el.classList.add('in');
-    setTimeout(() => el.classList.add('done'), delay + count * step + 1000);
-  }));
-}
+/* ---------------- motion preference ---------------- */
+const {reduced} = portfolioMotion;
+const toggle = document.querySelector('.motion-toggle');
+toggle.setAttribute('aria-checked', String(reduced.matches));
+toggle.hidden = false;
 
-if (motion) {
-  document.querySelectorAll('[data-split]').forEach(split);
-  root.classList.add('split-ready');
+// Keep the current section in view when switching between two different page lengths.
+function changeMotion(still) {
+  if (reduced.matches === still) return;
+  const [hero, work, process, footer] = sections;
+  const top = el => el.getBoundingClientRect().top;
+  const bottom = root.scrollHeight - innerHeight - scrollY < 2;
+  const intro = top(work) > innerHeight / 2;
+  const reading = top(process) <= 0 && top(footer) > innerHeight / 2;
+  const anchor = intro ? hero : top(footer) <= innerHeight / 2 ? footer : reading ? process : work;
+  const offset = top(anchor);
+  const fraction = reading ? -offset / Math.max(1, process.offsetHeight - innerHeight) : 0;
+  const inStory = intro && hero.getBoundingClientRect().bottom < innerHeight / 2;
 
-  const hero = document.querySelector('.hero .copy');
-  if (hero) {
-    hero.style.setProperty('--step', '42ms');
-    hero.style.setProperty('--delay', '180ms');
-    reveal(hero);
+  root.dataset.motion = still ? 'reduced' : 'full';
+  reduced.matches = still;
+  toggle.setAttribute('aria-checked', String(still));
+  reduced.dispatchEvent(new Event('change'));
+
+  if (bottom) scrollTo({top: root.scrollHeight, behavior: 'instant'});
+  else if (inStory) document.getElementById('growth').scrollIntoView({behavior: 'instant'});
+  else {
+    const y = reading ? fraction * (process.offsetHeight - innerHeight) : -offset;
+    scrollTo({top: scrollY + top(anchor) + y, behavior: 'instant'});
   }
-  // The remaining split headings rise once, as they come into view.
-  const io = new IntersectionObserver(entries => {
-    for (const e of entries) if (e.isIntersecting) { reveal(e.target); io.unobserve(e.target); }
-  }, {threshold: .35});
-  document.querySelectorAll('.split').forEach(el => { if (el !== hero) io.observe(el); });
-
-  // Button labels roll on hover: the label slides up and the same word arrives from below.
-  document.querySelectorAll('[data-roll]').forEach(btn => {
-    const label = [...btn.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
-    if (!label) return;
-    const text = label.textContent.trim();
-    btn.setAttribute('aria-label', text);
-    const roll = document.createElement('span');
-    roll.className = 'roll';
-    roll.setAttribute('aria-hidden', 'true');
-    const inner = document.createElement('span');
-    inner.dataset.text = text;
-    inner.textContent = text;
-    roll.append(inner);
-    label.replaceWith(roll, ' ');
-  });
-
-  // A project's popup: its title rises letter by letter and its opening lines follow it in.
-  document.addEventListener('project-open', ({detail}) => {
-    if (!detail.animate) return;
-    const title = detail.body.querySelector('h2');
-    if (title) {
-      title.dataset.split = 'chars';
-      title.style.setProperty('--delay', '140ms');
-      split(title);
-      reveal(title);
-    }
-    const lines = detail.body.querySelectorAll(':scope > :is(header,article) > header > :not(h2), :scope > :is(header,article) > :is(.pj-meta,.pj-fig):first-of-type, :scope > header > :not(h2), :scope > .pj-meta, :scope > .pj-fig:first-of-type');
-    [...new Set(lines)].forEach((el, k) => el.animate(
-      [{opacity: 0, transform: 'translateY(18px)'}, {opacity: 1, transform: 'none'}],
-      {duration: 800, delay: 260 + k * 70, easing: EASE_OUT, fill: 'backwards'}));
-  });
+  measureSections();
 }
+toggle.addEventListener('click', () => {
+  const still = !reduced.matches;
+  // Switching back to the system default also restores automatic updates.
+  motionOverride = still === motionQuery.matches ? null : still ? 'reduced' : 'full';
+  try {
+    if (motionOverride) localStorage.setItem(motionKey, motionOverride);
+    else localStorage.removeItem(motionKey);
+  } catch { /* The choice still works for this visit. */ }
+  changeMotion(still);
+});
+motionQuery.addEventListener('change', () => {
+  if (!motionOverride) changeMotion(motionQuery.matches);
+});
+
+/* ---------------- contact ---------------- */
+const email = document.querySelector('.email');
+const copy = document.querySelector('.copy-email');
+const status = document.querySelector('.copy-status');
+let clearStatus;
+copy.hidden = false;
+copy.addEventListener('click', async () => {
+  clearTimeout(clearStatus);
+  status.textContent = '';
+  try {
+    await navigator.clipboard.writeText(email.textContent.trim());
+    status.textContent = 'Copied!';
+  } catch {
+    // A blocked clipboard still leaves a selectable address.
+    const range = document.createRange(), selection = getSelection();
+    range.selectNodeContents(email);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    status.textContent = 'Email selected. Use Copy.';
+  }
+  clearStatus = setTimeout(() => { status.textContent = ''; }, 2600);
+});
 
 /* ---------------- cursor ---------------- */
 const fine = matchMedia('(hover: hover) and (pointer: fine)');
 if (fine.matches) {
-  const still = !motion;
+  const scene = document.getElementById('scene');
   // Grain mask for the cursor. CSS supplies the current signature red.
   const grain = (() => {
     const n = 96, c = document.createElement('canvas');
@@ -156,7 +126,7 @@ if (fine.matches) {
   box.className = 'cursor';
   box.setAttribute('aria-hidden', 'true');
   box.style.setProperty('--grain', grain);
-  const sizes = still ? [18] : [18, 14, 12, 10.5, 9, 7.5, 6.5, 5.5, 4.5];
+  const sizes = [16, 10, 7, 4];
   const dots = sizes.map((s, k) => {
     const i = document.createElement('i');
     i.style.setProperty('--s', s + 'px');
@@ -165,17 +135,23 @@ if (fine.matches) {
     return {el: i, x: -100, y: -100};
   });
   document.body.append(box);
-  root.classList.add('has-cursor');
 
   let mx = -100, my = -100, hover = false, down = false, scale = 1, alpha = 1, raf = 0, last = 0, seen = false;
-  const clickable = 'a[href],button,[role="switch"],[role="link"],.slot.openable,.tile,.pcd-hit,.cv-list a';
-  const isClickable = t => !!(t && t.closest && (t.closest(clickable) || (t.closest('#scene') && t.closest('#scene').style.cursor === 'pointer')));
+  function hide() {
+    if (!seen) return;
+    seen = down = false;
+    scene.classList.remove('custom-pointer');
+    box.classList.remove('on');
+    dots[0].el.style.opacity = '';
+    cancelAnimationFrame(raf);
+    raf = last = 0;
+  }
 
   function frame(now) {
     raf = 0;
     const dt = last ? Math.min(.05, (now - last) / 1000) : 1 / 60;
     last = now;
-    const kHead = still ? 1 : 1 - Math.exp(-dt * 38), kTrail = 1 - Math.exp(-dt * 24);
+    const kHead = 1, kTrail = 1 - Math.exp(-dt * 36);
     let moving = false;
     dots.forEach((p, k) => {
       const tx = k ? dots[k - 1].x : mx, ty = k ? dots[k - 1].y : my, kk = k ? kTrail : kHead;
@@ -183,7 +159,7 @@ if (fine.matches) {
       if (Math.abs(tx - p.x) > .08 || Math.abs(ty - p.y) > .08) moving = true; else { p.x = tx; p.y = ty; }
     });
     const wantScale = down ? .7 : hover ? 2.3 : 1, wantAlpha = hover && !down ? .5 : 1;
-    const kScale = still ? 1 : 1 - Math.exp(-dt * 16);
+    const kScale = 1 - Math.exp(-dt * 22);
     scale += (wantScale - scale) * kScale; alpha += (wantAlpha - alpha) * kScale;
     if (Math.abs(wantScale - scale) > .002 || Math.abs(wantAlpha - alpha) > .002) moving = true; else { scale = wantScale; alpha = wantAlpha; }
     dots.forEach((p, k) => {
@@ -195,19 +171,24 @@ if (fine.matches) {
   }
   const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
 
-  addEventListener('pointermove', e => {
-    if (e.pointerType !== 'mouse') return;
+  scene.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse' || portfolioMotion.reduced.matches || !fine.matches) return;
     mx = e.clientX; my = e.clientY;
-    if (!seen) { seen = true; dots.forEach(p => { p.x = mx; p.y = my; }); }
-    hover = isClickable(e.target);
-    box.classList.add('on');
+    if (!seen) {
+      seen = true;
+      dots.forEach(p => { p.x = mx; p.y = my; });
+      scene.classList.add('custom-pointer');
+      box.classList.add('on');
+    }
+    hover = scene.style.cursor === 'pointer';
     kick();
   }, {passive: true});
-  addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') { down = true; kick(); } }, {passive: true});
-  addEventListener('pointerup', () => { down = false; kick(); }, {passive: true});
-  document.addEventListener('mouseout', e => { if (!e.relatedTarget) box.classList.remove('on'); });
-  addEventListener('blur', () => box.classList.remove('on'));
-  // Touch only, after all (a tablet with a mouse unplugged): give the system its cursor back.
-  fine.addEventListener?.('change', () => { if (!fine.matches) { box.remove(); root.classList.remove('has-cursor'); } });
+  scene.addEventListener('pointerdown', () => { if (seen) { down = true; kick(); } });
+  scene.addEventListener('pointerup', () => { if (seen) { down = false; kick(); } });
+  scene.addEventListener('pointerleave', hide);
+  addEventListener('scroll', hide, {passive: true});
+  addEventListener('blur', hide);
+  portfolioMotion.reduced.addEventListener('change', hide);
+  fine.addEventListener('change', hide);
 }
 })();

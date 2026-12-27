@@ -14,7 +14,9 @@
   const footer = document.querySelector('.foot');
   const flowerSlot = footer.querySelector('.foot-flower');
   const artwork = scenes.map(scene => scene.querySelector('canvas'));
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const {reduced, constrained, compact} = portfolioMotion;
+  const visibleCanvases = new Set();
+  const resolutions = new WeakMap();
   const print = matchMedia('print');
   const clamp = n => Math.max(0, Math.min(1, n));
   const ease = n => { n = clamp(n); return n*n*(3-2*n); };
@@ -23,14 +25,29 @@
   const eyeShape = 'M43 284C130 203 197 136 314 136C431 136 491 201 595 245C512 296 448 364 313 364C200 364 122 311 43 284Z';
   const face = 'M-163-126H163Q182-126 182-107V107Q182 126 163 126H-163Q-182 126-182 107V-107Q-182-126-163-126Z';
   const petal = 'M-8 0C-47-66-91-163 1-220C35-196 63-170 53-114C47-63 15-19-8 0Z';
-  const layers = new Map();
+  const layers = new Map(), jobs = new Map();
   let ink, paper, accent;
 
   // A fixed distribution of grains per moving part. During animation only the
   // compositing changes, so the dots don't flicker or need to be resampled.
-  function plate(name, layer = 0) {
+  function plate(name, layer = 0, until = Infinity) {
     const key = name + layer;
     if (layers.has(key)) return layers.get(key);
+    // Idle work and a direct jump into a chapter use the same iterator. A
+    // visible drawing can finish its remaining rows without resampling.
+    if (!jobs.has(key)) jobs.set(key, buildPlate(name, layer));
+    const job = jobs.get(key);
+    do {
+      const step = job.next();
+      if (step.done) {
+        jobs.delete(key);
+        layers.set(key, step.value);
+        return step.value;
+      }
+    } while (performance.now() < until);
+  }
+
+  function* buildPlate(name, layer) {
     const width = name === 'petal' ? 136 : 640;
     const height = name === 'petal' ? 226 : 520;
     const image = document.createElement('canvas');
@@ -47,18 +64,19 @@
     function point(x, y, density, scale = 1) {
       let d = clamp(density);
       if (d < .025 || random() > d*2.8 + .12) return;
+      if (constrained && random() < .27) return;
       const loose = random() < .045;
       const spread = loose ? 7 + random()*18 : 1.65;
       if (loose) d *= .42;
       x += (random() - .5)*spread;
       y += (random() - .5)*spread;
-      const r = (.55 + .93*Math.sqrt(d)) * (.64 + random()*.72) * scale;
+      const r = (.55 + .93*Math.sqrt(d)) * (.64 + random()*.72) * scale * (constrained ? 1.13 : 1);
       const path = shades[Math.floor(7*clamp(d*(.74 + random()*.49)))];
       path.moveTo(x+r, y);
       path.arc(x, y, r, 0, tau);
     }
 
-    function summit() {
+    function* summit() {
       // Project the mountain ridge by ridge, keeping the foreground opaque.
       function peak(x, y) {
         const r = hypot(x,y);
@@ -92,11 +110,12 @@
           }
           horizon = y;
         }
+        if (i % 6 === 0) yield;
       }
     }
 
     // These tonal studies are only sampled for density. No solid outlines are displayed.
-    function study(paint) {
+    function* study(paint) {
       const paper = document.createElement('canvas');
       paper.width = width; paper.height = height;
       // This is a density map. Keep it on the CPU for the pixel read below.
@@ -124,6 +143,7 @@
           const intensity = 1 - pixels[4 * (y * width + x)] / 255;
           if (intensity) point(x, y, intensity);
         }
+        if (y % 32 === 31) yield;
       }
     }
 
@@ -237,8 +257,8 @@
       }
     }
 
-    if (name === 'summit') summit();
-    else study({pen, eye, iris, prototype, petal:leaf}[name]);
+    if (name === 'summit') yield* summit();
+    else yield* study({pen, eye, iris, prototype, petal:leaf}[name]);
     // Where parts overlap, the paper on the nearer surface masks the ink behind it.
     g.fillStyle = paper;
     g.save();
@@ -254,22 +274,24 @@
     }
     g.restore();
     g.fillStyle = ink;
-    shades.forEach((path, i) => {
+    for (const [i, path] of shades.entries()) {
       g.globalAlpha = (i+1)/shades.length;
       g.fill(path);
-    });
-    layers.set(key, image);
+      yield;
+    }
     return image;
   }
 
   // Rotate the ribbon around its long axis. Each grain keeps the same position
   // on the surface throughout a turn, including the seam between revolutions.
-  let wave;
+  let wave, wasCompact = compact.matches;
   function wavePoints() {
     const tones = Array.from({length: 8}, () => []);
     let seed = 252;
     const random = () => ((seed = (Math.imul(1664525,seed)+1013904223) >>> 0) / 4294967296);
-    for (let i = 0; i < 35500; i++) {
+    const count = constrained ? 13200 : compact.matches ? 19000 : 35500;
+    const grain = Math.sqrt(35500/count);
+    for (let i = 0; i < count; i++) {
       const u = random(), v = 2*random()-1;
       const d = sin(PI*u)**.75 * (.48 + .3*cos(11*u-v) + .14*v);
       if (d < .03 || random() > d*2.5+.13) continue;
@@ -277,7 +299,7 @@
       const y = 73*sin(a) + 34*cos(b) + 44*v;
       const z = 73*cos(a) - 34*sin(b) + 18*v;
       const shade = Math.floor(7*clamp(d*(.78 + random()*.58)));
-      tones[shade].push(10+1080*u, y, z, .76+random()*1.74);
+      tones[shade].push(10+1080*u, y, z, (.76+random()*1.74)*grain);
     }
     return tones;
   }
@@ -372,14 +394,18 @@
   }
 
   const art = {
-    wave: [drawWave,32000], pen: [drawPen,930], eye: [drawEye,820],
-    summit: [drawSummit,1380], prototype: [drawPrototype,1080], bloom: [drawBloom,1260]
+    wave: [drawWave,32000], pen: [drawPen,760], eye: [drawEye,720],
+    summit: [drawSummit,860], prototype: [drawPrototype,800], bloom: [drawBloom,900]
   };
   function draw(canvas,t) {
     const key = canvas.dataset.art;
     const width = key === 'wave' ? 1100 : 640;
     const height = key === 'wave' ? 336 : 520;
-    const ratio = Math.min(2, Math.max(1, canvas.clientWidth*devicePixelRatio/width));
+    let ratio = resolutions.get(canvas);
+    if (!ratio) {
+      ratio = Math.min(constrained ? 1.25 : 2, Math.max(1, canvas.clientWidth*devicePixelRatio/width));
+      resolutions.set(canvas,ratio);
+    }
     const w = Math.round(width*ratio), h = Math.round(height*ratio);
     if (w !== canvas.width || h !== canvas.height) {
       canvas.width = w;
@@ -402,21 +428,29 @@
   const beatLength = (ends[claudeIndex]-claudeStart)/3;
   section.style.setProperty('--pc-height','calc(var(--screen) * '+(total+1)+')');
   let pinned = false, height = 0, active = -1, started = 0, frame = 0;
-  let current = null, previousTime = 0, target = 0, position = 0;
+  let current = null, position = 0;
+  let sectionTop = 0;
+  const poses = new WeakMap();
   let release = 0, dx = 0, dy = 0, flowerScale = 1;
   let beat = -1;
 
   // The wave has its own clock so the scroll loop can sleep while the title
   // is still. In the stacked layout it runs only when the canvas is on screen.
   let waveVisible = false, waveFrame = 0, waveTime = 0, waveLast = 0;
+  const paused = () => document.hidden || document.documentElement.classList.contains('lock');
   function rotateWave(time) {
+    // A slow 32-second rotation needs fewer paints on small screens.
+    if (waveLast && (constrained || compact.matches) && time-waveLast < 32) {
+      waveFrame = requestAnimationFrame(rotateWave);
+      return;
+    }
     if (waveLast) waveTime = (waveTime + time-waveLast) % art.wave[1];
     waveLast = time;
     draw(waveCanvas,waveTime/art.wave[1]);
     waveFrame = requestAnimationFrame(rotateWave);
   }
   function syncWave() {
-    const running = waveVisible && !document.hidden && !reduced.matches && !print.matches &&
+    const running = waveVisible && !paused() && !reduced.matches && !print.matches &&
       (!pinned || artwork[active] === waveCanvas);
     if (running && !waveFrame) waveFrame = requestAnimationFrame(rotateWave);
     if (!running && waveFrame) {
@@ -437,6 +471,10 @@
   function handoff(amount) {
     if (amount === release) return;
     release = amount;
+    // Fade the idle breathing out over the first few pixels of the return.
+    flowerSlot.classList.toggle('at-rest',amount > .92);
+    if (amount > .92) flowerSlot.style.setProperty('--breath',1 + .018*ease((amount-.92)/.08));
+    else flowerSlot.style.removeProperty('--breath');
     chapters.classList.toggle('is-exiting',amount > 0);
     if (!amount) {
       finale.append(flower);
@@ -458,6 +496,7 @@
 
   function select(index,time) {
     if (index === active) return;
+    const returning = index < active;
     if (active >= 0) scenes[active].classList.remove('is-current');
     active = index;
     syncWave();
@@ -472,21 +511,20 @@
     }
     scene.classList.add('is-current');
     current = artwork[index] === waveCanvas ? null : artwork[index];
-    started = time;
-    // Direct jumps to the footer show the open flower immediately.
-    if (position >= total && current === flower) started -= art.bloom[1];
+    if (current) {
+      // Reversing into a step reveals its finished drawing. On a quick return
+      // resume a partial gesture instead of starting again with an empty canvas.
+      const last = poses.get(current);
+      const resume = last && time-last.time < 520 ? last.t : 0;
+      const start = returning || position >= total ? 1 : resume;
+      started = time - art[current.dataset.art][1]*start;
+    }
   }
 
   function update(time) {
     frame = 0;
-    const dt = previousTime ? time-previousTime : 16;
-    previousTime = time;
-    // A short low-pass filter takes the edge off wheel notches. Direct jumps
-    // and the footer follow the document immediately.
-    const distance = target-position;
-    if (Math.abs(distance) > .7 || target >= total || position >= total) position = target;
-    else position += distance*(1-Math.exp(-dt/55));
-    if (Math.abs(position-target) < .001) position = target;
+    if (!pinned || paused()) return;
+    position = (scrollY-sectionTop)/height;
     const index = position < -.96 ? -1 : position >= total ? scenes.length-1 :
       ends.findIndex(end => end > position);
     select(index,time);
@@ -500,24 +538,29 @@
     let drawing = false;
     if (current) {
       const duration = art[current.dataset.art][1];
-      const t = Math.max(clamp((time-started)/duration),ease(release/.64));
+      // A fast swipe can lead the clock. Never trail behind the scroll position.
+      const start = ends[index-1] || 0;
+      const progress = (position-start)/(ends[index]-start);
+      const t = Math.max(clamp((time-started)/duration),ease(progress/.68));
+      started = time - t*duration;
+      poses.set(current,{time,t});
       draw(current,t);
       drawing = t < 1;
       if (!drawing) current = null;
     }
-    if (drawing || target !== position) frame = requestAnimationFrame(update);
-    else previousTime = 0;
+    if (drawing) frame = requestAnimationFrame(update);
   }
 
   function onScroll() {
-    if (!pinned) return;
-    target = -section.getBoundingClientRect().top/height;
-    if (target < -1 && active < 0) return;
-    if (!frame) frame = requestAnimationFrame(update);
+    if (!pinned || paused() || frame) return;
+    if (scrollY < sectionTop-height && active < 0) return;
+    frame = requestAnimationFrame(update);
   }
 
   function refreshArt() {
-    for (const canvas of pinned ? [artwork[active]] : artwork) {
+    if (paused()) return;
+    const targets = pinned ? [artwork[active]] : print.matches ? artwork : visibleCanvases;
+    for (const canvas of targets) {
       if (!canvas || canvas === current) continue;
       draw(canvas,canvas === waveCanvas ? waveTime/art.wave[1] : 1);
     }
@@ -525,6 +568,8 @@
 
   function layout() {
     handoff(0);
+    for (const canvas of artwork) if (canvas) resolutions.delete(canvas);
+    if (compact.matches !== wasCompact) { wave = null; wasCompact = compact.matches; }
     const motion = !reduced.matches && !print.matches;
     section.classList.toggle('is-pinned',motion);
     height = stage.clientHeight;
@@ -533,19 +578,20 @@
     section.classList.toggle('is-pinned',fits);
     if (pinned !== fits) {
       cancelAnimationFrame(frame);
-      frame = previousTime = 0;
+      frame = 0;
       select(-1,0);
       pinned = fits;
     }
     if (pinned) {
       if (flower.parentElement !== finale) finale.append(flower);
       measureExit();
-      position = -section.getBoundingClientRect().top/height;
+      sectionTop = section.getBoundingClientRect().top + scrollY;
       onScroll();
     } else if (flower.parentElement !== flowerSlot) {
       // In the static layout the last headline leads straight into the flower.
       flowerSlot.append(flower);
     }
+    flowerSlot.classList.toggle('at-rest',!pinned && visibleCanvases.has(flower));
     refreshArt();
     syncWave();
   }
@@ -555,33 +601,57 @@
     paper = portfolioPalette.paper;
     accent = portfolioPalette.red.css;
     layers.clear();
+    jobs.clear();
   }
 
-  // Start preparing the drawings near the section, one part per idle period.
+  // Start near the section. Leave time in each frame for scrolling and paint.
   const idle = window.requestIdleCallback || (fn => setTimeout(fn,60));
   const parts = [['pen'],['eye'],['iris'],['summit'],['prototype'],['prototype',1],
     ['prototype',2],['petal'],['petal',1],['petal',2]];
   let nearby = false, queued = false;
   function prepare() {
-    if (queued || !nearby || !pinned) return;
+    if (queued || !nearby || !pinned || paused()) return;
     const missing = parts.find(([name,i=0]) => !layers.has(name+i));
     if (!missing) return;
     queued = true;
-    idle(() => {
+    idle(deadline => {
       queued = false;
-      if (nearby && pinned) plate(...missing);
+      if (nearby && pinned && !paused()) {
+        const budget = Math.min(5, deadline?.timeRemaining() ?? 4);
+        plate(missing[0], missing[1], performance.now() + budget);
+      }
       prepare();
-    },{timeout:220});
+    },{timeout:80});
   }
   new IntersectionObserver(([entry]) => {
     nearby = entry.isIntersecting;
     prepare();
-  }, {rootMargin:'120% 0px'}).observe(section);
-  new IntersectionObserver(([entry]) => {
-    waveVisible = entry.isIntersecting;
+  }, {rootMargin:'260% 0px'}).observe(section);
+  const visibility = new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) {
+      if (isIntersecting) visibleCanvases.add(target);
+      else visibleCanvases.delete(target);
+      if (!pinned && isIntersecting && !paused())
+        draw(target,target === waveCanvas ? waveTime/art.wave[1] : 1);
+    }
+    waveVisible = visibleCanvases.has(waveCanvas);
+    if (!pinned) flowerSlot.classList.toggle('at-rest',visibleCanvases.has(flower));
     syncWave();
-  }).observe(waveCanvas);
-  document.addEventListener('visibilitychange',syncWave);
+  });
+  artwork.forEach(canvas => { if (canvas) visibility.observe(canvas); });
+  function syncVisibility() {
+    if (paused()) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    } else {
+      onScroll();
+      refreshArt();
+      prepare();
+    }
+    syncWave();
+  }
+  document.addEventListener('visibilitychange',syncVisibility);
+  document.addEventListener('portfolio-gallery-change',syncVisibility);
   addEventListener('scroll',onScroll,{passive:true});
   addEventListener('resize',layout);
   reduced.addEventListener('change',layout);

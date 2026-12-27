@@ -9,7 +9,6 @@ const scene=document.querySelector('#scene'), body=document.querySelector('#mode
 const canvas=document.querySelector('#signals'),ctx=canvas.getContext('2d');
 let surface=document.querySelector('#surface');
 const flash=document.querySelector('.brain-glow i');
-const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const W=1060,H=860,OX=24,OY=33,CX=506,CY=397,TAU=Math.PI*2;
 const min=Math.min,max=Math.max,clamp=t=>max(0,min(1,t)),mix=(a,b,t)=>a+(b-a)*t;
 const ease=t=>{t=clamp(t);return t*t*(3-2*t)};
@@ -23,7 +22,11 @@ let following=false,exitNeuron=null,exitPath=null;
 const TURN=TAU*.63, ZOOM=3.22;
 const identity=[1,0,0,0,1,0,0,0,1];
 let rotation=identity.slice(),view=identity.slice();
-let marginX=W,marginY=H;
+let marginX=W,marginY=H,shiftX=0,shiftY=0;
+const {constrained,compact,reduced}=portfolioMotion;
+// The source points keep their indices for picking. Thin a fixed subset on
+// smaller devices and compensate with slightly broader grains.
+let stride=0,grainScale=1;
 const colors=['#fbfbfb', '#f4f4f4', '#e9e9e9', '#dbdbdb', '#c9c9c9', '#b8b8b8', '#a7a7a7', '#969696', '#858585', '#757575', '#656565', '#565656', '#474747', '#3b3b3b', '#2e2e2e', '#232323'];
 const intensity=colors.map(c=>(255-parseInt(c.slice(1,3),16))/220);
 const bits=atob(cloud),N=bits.length/11*2;
@@ -70,6 +73,7 @@ function projectDots(){
   sizes.fill(0);frontDepth.fill(-1000);
   const centres=[0,203*g,58*g];
   for(let i=0,m=0;i<N;i++,m+=3){
+    if(stride && i%stride===stride-1 && kind[i]!==3)continue;
     const x=xyz[m],y=xyz[m+1],z=xyz[m+2],type=kind[i];
     if(Math.abs(y)>clipY)continue;
     const projectedX=a*x+c*z;
@@ -85,7 +89,7 @@ function projectDots(){
     const npX=a*nx+c*nz,npY=ny;
     const sun=clamp(.36*facing-.52*npX-.74*npY);
     const bright=.64+.26*sun+.15*clamp(npX)+.19*clamp(facing);
-    let light=lum[i],r=size[i];
+    let light=lum[i],r=size[i]*grainScale;
     if(type===0) {
       const show=ease((facing+.37)/.61);
       light*=front*mix(1,bright*(.24+.76*show),side);
@@ -256,14 +260,19 @@ function resize(){
   const rect=art.getBoundingClientRect();
   scale=(art.offsetWidth||rect.width)/W;
   detail=max(1,min(1.62,Math.pow(.66/scale,.56)));
-  px=min(2.5,Math.max(1.1,devicePixelRatio*1.14)*scale);
+  stride=constrained||!drawPoints?3:compact.matches?5:0;
+  grainScale=stride?Math.sqrt(stride/(stride-1)):1;
+  px=min(constrained?1.5:2.5,Math.max(1.1,devicePixelRatio*1.14)*scale);
   canvas.width=Math.round(W*px);canvas.height=Math.round(H*px);
   ctx.setTransform(px,0,0,px,px*OX,px*OY);
   ctx.lineCap='round';ctx.lineJoin='round';
   const stage=scene.parentElement;
-  marginX=stage.clientWidth*.5/scale; marginY=stage.clientHeight*.55/scale;
+  shiftX=stage.clientWidth*.5-art.offsetLeft;
+  shiftY=stage.clientHeight*.4865-art.offsetTop;
+  marginX=(stage.clientWidth*.5+Math.abs(shiftX))/scale;
+  marginY=(stage.clientHeight*.55+Math.abs(shiftY))/scale;
   if(drawPoints){
-    const density=min(2.25,max(1.45,px*1.25));
+    const density=constrained?1.16:compact.matches?min(1.5,max(1.25,px*1.15)):min(2.25,max(1.45,px*1.25));
     surface.width=Math.round(W*density);surface.height=Math.round(H*density);
   }else coverage();
   placeHint();
@@ -373,7 +382,7 @@ function glint(e,t,dir,weight,pal) {
   dot(u,v,rad*.46,pal.hi,weight);
 }
 function ambient(){
-  const time=reduced.matches?2.4:now;
+  const time=now;
   // Combine the paths that share the same optical density in a single pass.
   for(let band=0;band<5;band++){
     ctx.beginPath();
@@ -507,7 +516,7 @@ const hint=document.querySelector('.brain-hint');
 let hintNeuron, hintDone=false;
 function placeHint(){
   const left=art.offsetLeft-art.offsetWidth/2, top=art.offsetTop-art.offsetHeight/2;
-  const above=left+150*scale<185 && top+127*scale>92;
+  const above=compact.matches?innerHeight>=innerWidth:left+150*scale<185 && top+127*scale>92;
   const x=above?490:max(128,(185-left)/scale-OX);
   const distanceToHint=n=>Math.hypot(n.x-x,n.y-(above?94:219));
   hintNeuron=neurons.filter(n=>n.z>95).reduce((a,b)=>distanceToHint(a)<distanceToHint(b)?a:b);
@@ -545,14 +554,13 @@ function trim(){
   }
 }
 function play(a) {
-  const still=reduced.matches,age=still?2.24:now-a.birth,pal=a.pal;
-  if(still&&a.auto)return;
-  const exit=(still?(a.retire===Infinity?1:0):1-ease((now-a.retire)/1.72))*a.gain*(1-ease((progress-.59)/.213));
+  const age=now-a.birth,pal=a.pal;
+  const exit=(1-ease((now-a.retire)/1.72))*a.gain*(1-ease((progress-.59)/.213));
   if(exit<=.001)return;
   const root=a.root;
   pose(root);
   for (const {e} of a.start)project(e);
-  const after=still?-1:mod(age-4.25,4.45),echo=age>4.25&&!still;
+  const after=mod(age-4.25,4.45),echo=age>4.25;
   const u=root.u,v=root.w;
   if(age<.82) {
     const q=age/.82;
@@ -579,7 +587,7 @@ function play(a) {
       const start=f.dir?0:1,end=f.dir?launch:1-launch;
       trace(e,start,end,1.67*detail,pal.css,.56*power);
     }
-    if(t>0&&t<1&&!still)glint(e,t,f.dir,exit*(.18+.82*e.vis),pal);
+    if(t>0&&t<1)glint(e,t,f.dir,exit*(.18+.82*e.vis),pal);
   }
   for(const {n,time} of a.lit){
     if(age<time)continue;
@@ -592,10 +600,10 @@ function play(a) {
     dot(n.u,n.w,r+1.06*detail,portfolioPalette.highlight,amp*.89);
     dot(n.u,n.w,r,pal.css,amp);
     dot(n.u,n.w,r*.49,pal.core,amp);
-    if(!still&&t<.35)circle(n.u,n.w,(6+12*t/.35)*detail,1*detail,pal.css,.66*exit*(1-t/.35)**2);
+    if(t<.35)circle(n.u,n.w,(6+12*t/.35)*detail,1*detail,pal.css,.66*exit*(1-t/.35)**2);
   }
-  const wave=still?.5:.5+.5*Math.cos(age*3.15);
-  const beat=still?0:Math.exp(-age*4.5);
+  const wave=.5+.5*Math.cos(age*3.15);
+  const beat=Math.exp(-age*4.5);
   const r=(7.45+.74*wave+beat*3.7)*detail*(a.auto?.6:1);
   const marker=exit*(.22+.78*root.vis);
   glow(u,v,(45+9*wave)*Math.sqrt(detail),marker*.57,pal.aura);
@@ -608,13 +616,13 @@ function play(a) {
 }
 function paint(){
   syncModel();
-  if(!press)drift=reduced.matches?0:Math.sin(now*.82)*2.25*(1-ease(progress/.68));
+  if(!press)drift=Math.sin(now*.82)*2.25*(1-ease(progress/.68));
   body.style.transform='translate3d(0,'+(drift*scale).toFixed(3)+'px,0)';
   ctx.clearRect(-OX,-OY,W+2,H+2);
   ambient();
-  active=active.filter(a=>a.retire===Infinity||(!reduced.matches&&now-a.retire<1.72));
+  active=active.filter(a=>a.retire===Infinity||now-a.retire<1.72);
   for(const a of active)play(a);
-  if(exitNeuron&&!reduced.matches&&progress>.63){
+  if(exitNeuron&&progress>.63){
     const {u,w}=exitNeuron, gain=ease((progress-.63)/.15)*(1-ease((progress-.85)/.025));
     const r=3.8/(scale*zoom);
     glow(u,w,r*6.8,gain*.68,red.light);
@@ -631,14 +639,19 @@ function paint(){
   ctx.globalAlpha=1;
 }
 let pending=0,last=null;
-let gone=false;function wake(){if(!pending&&!following&&!document.hidden&&!gone)pending=requestAnimationFrame(frame)}
+let gone=false;
+function wake(){
+  if(!pending&&!following&&!document.hidden&&!gone&&!reduced.matches)pending=requestAnimationFrame(frame);
+}
 function frame(stamp){
   pending=0;
   const dt=last===null?0:min(.095,max(0,(stamp-last)*.001));
   last=stamp;now+=dt;
-  if(!reduced.matches&&progress<.59&&now>=nextAuto){fireAuto();nextAuto=now+1.4+Math.random()*2.4}
+  if(progress<.59&&now>=nextAuto){fireAuto();nextAuto=now+1.4+Math.random()*2.4}
   paint();
-  if(!reduced.matches)wake();
+  // Keep the poster visible until both the particles and fibres have been drawn.
+  if (!stage.classList.contains('ready')) stage.classList.add('ready');
+  if(progress<.8)wake();
 }
 function locationOf(e){
   const box=art.getBoundingClientRect();
@@ -697,7 +710,17 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){stopDrag();cancelAnimationFrame(pending);pending=0}else{last=null;wake()}
 });
 window.addEventListener('resize',()=>{stopDrag();resize();wake()});
-if(reduced.addEventListener)reduced.addEventListener('change',()=>{last=null;wake()});
+reduced.addEventListener('change',()=>{
+  last=null;
+  if(!reduced.matches)return;
+  stopDrag();
+  window.brainMotion.pause();
+  following=gone=false;
+  active=[];pointer=selection=null;
+  stage.classList.remove('ready','asleep');
+  stage.style.transform=stage.style.opacity=stage.style.visibility='';
+  flash?.getAnimations().forEach(animation=>animation.cancel());
+});
 // Match the light and dark palettes in the software renderer.
 const particleOpacity = new Uint8Array(colors.length);
 let night,particleInk,particlePaper,packedInk;
@@ -731,7 +754,7 @@ function exit(){
   const at=p=>{
     const x=p.x-CX,y=p.y-CY,z=p.z;
     const sx=left+(m[0]*x+m[1]*y+m[2]*z+CX+OX)/W*w,sy=top+(m[3]*x+m[4]*y+m[5]*z+CY+OY)/H*h;
-    return {x:ox+zoom*(sx-ox),y:oy+zoom*(sy-oy),d:m[6]*x+m[7]*y+m[8]*z};
+    return {x:ox+zoom*(sx-ox+shiftX),y:oy+zoom*(sy-oy+shiftY),d:m[6]*x+m[7]*y+m[8]*z};
   };
   const inside=q=>q.x>vw*.14&&q.x<vw*.86&&q.y>vh*.18&&q.y<vh*.82;
   let best=-Infinity;
@@ -758,14 +781,16 @@ function show(p,moving,stamp){
   if(gone&&p>=1)return;
   if(!hintDone&&p>.006)dismissHint();
   progress=p;
-  const still=reduced.matches;
-  const t=clamp(p/.85),turn=still?0:TURN*ease(t);
-  zoom=still?1:1+(ZOOM-1)*Math.pow(ease((p-.06)/.79),1.36);
+  const t=clamp(p/.85),turn=TURN*ease(t);
+  zoom=1+(ZOOM-1)*Math.pow(ease((p-.06)/.79),1.36);
   const fade=1-ease((p-.78)/.22);
-  stage.style.transform='scale('+zoom.toFixed(4)+')';
+  // Centre the offset landscape artwork as the camera approaches the exit fibre.
+  const align=zoom*ease(p/.62);
+  stage.style.transform='translate3d('+(shiftX*align).toFixed(2)+'px,'+(shiftY*align).toFixed(2)+'px,0) scale('+zoom.toFixed(4)+')';
   stage.style.opacity=fade.toFixed(3);
   gone=fade<.002;
   stage.style.visibility=gone?'hidden':'visible';
+  stage.classList.toggle('asleep',gone);
   cancelAnimationFrame(pending);pending=0;
   following=moving&&!gone;
   if(gone){last=null;return}
@@ -776,6 +801,24 @@ function show(p,moving,stamp){
   frame(stamp);
 }
 loadCloud();resize();
-window.brainMotion={exit,show};
+window.brainMotion={exit,show,pause(){
+  cancelAnimationFrame(pending);
+  pending=0;
+}};
+document.dispatchEvent(new Event('portfolio-brain-ready'));
 wake();
 }
+
+// The large point cloud does not block the rest of the page. Static visits never need it.
+(() => {
+  const {reduced} = portfolioMotion;
+  function load() {
+    if (reduced.matches) return;
+    reduced.removeEventListener('change', load);
+    const script = document.createElement('script');
+    script.src = 'js/brain-model.js';
+    document.head.append(script);
+  }
+  reduced.addEventListener('change', load);
+  load();
+})();

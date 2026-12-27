@@ -8,8 +8,7 @@ if (!section || !layer) return;
 const index = layer.querySelector('.gr-index');
 const workTitle = document.getElementById('work-title');
 const canvas = layer.querySelector('canvas'), ctx = canvas.getContext('2d');
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const narrow = matchMedia('(max-width: 720px)');
+const {reduced, compact: narrow, constrained} = portfolioMotion;
 const {PI, sin, cos, sqrt, hypot, atan2, log, min, max, abs, floor, round, ceil, exp, pow} = Math;
 const TAU = 2 * PI;
 const clamp = t => min(1, max(0, t));
@@ -479,17 +478,16 @@ function space(N) {
   };
 }
 
-// Scroll lengths use hundredths of a viewport. The still poses also define
-// the reduced-motion crossfades, without camera or orbital motion.
+// Scroll lengths use hundredths of a viewport. The static story uses each finished pose.
 const STAGES = [
-  {length: 126, build: plant, still: [0, .46, 1]},
-  {length: 134, build: hatch, still: [0, .285, .56, 1]},
-  {length: 126, build: tree, still: [0, .395, 1]},
-  {length: 232, build: space, still: [.145, .232, .365, .628, .895]},
+  {length: 126, build: plant, pose: 1},
+  {length: 134, build: hatch, pose: 1},
+  {length: 126, build: tree, pose: 1},
+  {length: 232, build: space, pose: .895},
 ];
 let builtN = 0, built = [];
 function picture(i) {
-  const N = narrow.matches ? 1440 : 2420;
+  const N = round((narrow.matches ? 1440 : 2420) * (constrained ? .72 : 1));
   if (builtN !== N) { builtN = N; built = []; }
   return built[i] || (built[i] = STAGES[i].build(N));
 }
@@ -502,8 +500,7 @@ STAGES.forEach((stage, i) => {
   plan.push({kind: 'stage', i, from: total, to: total += stage.length});
   if (i < STAGES.length - 1) plan.push({kind: 'gap', i, from: total, to: total += GAP});
 });
-section.style.setProperty('--growth-length', (total + TAIL) / 100);   // overlap the final stars with the work heading
-
+// Preserve the full tail so the last point always meets the work title.
 const captions = [...section.querySelectorAll('[data-caption]')].map(source => {
   const p = document.createElement('p');
   p.className = 'gr-caption'; p.textContent = source.textContent;
@@ -515,6 +512,8 @@ let vw, vh, R, centerY, dpr, top, unitPx, fibre, title;
 const bez = (L, t) => { const q = 1 - t, a = q * q * q, b = 3 * q * q * t, c = 3 * q * t * t, d = t * t * t;
   return [a * L[0][0] + b * L[1][0] + c * L[2][0] + d * L[3][0], a * L[0][1] + b * L[1][1] + c * L[2][1] + d * L[3][1]]; };
 function layout() {
+  const pace = narrow.matches ? .8 : 1;
+  section.style.setProperty('--growth-length', (total * pace + TAIL) / 100);
   vw = layer.clientWidth || innerWidth; vh = layer.clientHeight || innerHeight;
   const textHeight = max(0, ...captions.map(c => c.p.offsetHeight));
   // Keep the caption above the floating navigation, including in landscape.
@@ -522,15 +521,15 @@ function layout() {
   R = min(vh * .303, vw * .435, max(44, (bottom - textHeight - 60) * .5));
   centerY = max(R + 8, min(vh * .48, bottom - R - textHeight - 36));
   for (const c of captions) c.shown = -1;
-  dpr = min(2, devicePixelRatio || 1);
+  dpr = min(constrained ? 1.5 : 2, devicePixelRatio || 1);
   canvas.width = round(vw * dpr); canvas.height = round(vh * dpr);
   top = section.getBoundingClientRect().top + scrollY;
-  unitPx = section.offsetHeight / (total + TAIL);
+  unitPx = section.offsetHeight / (total + TAIL / pace);
   // The brain's lit fibre, in screen pixels. The world is laid out in those same pixels.
   const exit = window.brainMotion?.exit();
   fibre = exit ? [exit.a, exit.c1, exit.c2, exit.b].map(q => [q.x, q.y])
     : [[vw * .36, vh * .62], [vw * .4, vh * .5], [vw * .5, vh * .5], [vw * .6, vh * .42]];
-  // Measure the unsplit heading box, independent of the letters' entrance animation.
+  // Track the right edge of the heading for the final point.
   const rect = workTitle.getBoundingClientRect();
   title = {x: rect.right + max(7, rect.height * .15), y: rect.top + scrollY + rect.height * .79, height: rect.height};
 }
@@ -602,7 +601,7 @@ function label(i, opacity, caption) {
     if (value === c.shown) return;
     c.shown = value;
     c.p.style.opacity = value;
-    const y = centerY + R + 19 + (reduced.matches ? 0 : (1 - value) * 8);
+    const y = centerY + R + 19;
     c.p.style.transform = 'translate(-50%, ' + y.toFixed(2) + 'px)';
   });
 }
@@ -612,7 +611,7 @@ function label(i, opacity, caption) {
 function illustration(i, pose, alpha, x = 0, y = 0, radius = R, lit = true) {
   const draw = picture(i);
   scale = radius;
-  grain = max(.92, 1.46 * R / 280) * sqrt(radius / R) * (night ? 1.1 : 1);
+  grain = max(.92, 1.46 * R / 280) * sqrt(radius / R) * (night ? 1.1 : 1) * (constrained ? 1.15 : 1);
   const location = p => {
     const [u, v] = draw(p, true);
     return [x + u * radius, y + v * radius];
@@ -630,20 +629,42 @@ function illustration(i, pose, alpha, x = 0, y = 0, radius = R, lit = true) {
   flush(ink, alpha);
   ctx.restore();
   if (lit) {
-    if (reduced.matches || pose === 0 || pose === 1) beacon(x + u * radius, y + v * radius, alpha);
+    if (pose === 0 || pose === 1) beacon(x + u * radius, y + v * radius, alpha);
     else signal(location, pose, alpha);
   }
   return [x + u * radius, y + v * radius];
 }
 
-function introduce(s, progress, still) {
+// Reuse the drawing surface at a fixed size and copy each finished chapter into
+// the document. Only a palette change requires another paint, even on resize.
+let storyTheme;
+function drawStory() {
+  if (storyTheme === portfolioPalette.night) return;
+  ({night, ink, paper} = portfolioPalette);
+  storyTheme = night;
+  canvas.width = canvas.height = 560;
+  vw = 280;
+  R = 126;
+  section.querySelectorAll('li').forEach((item, i) => {
+    let still = item.querySelector('canvas');
+    if (!still) {
+      still = document.createElement('canvas');
+      still.setAttribute('aria-hidden','true');
+      item.prepend(still);
+    }
+    still.width = still.height = canvas.width;
+    ctx.setTransform(2, 0, 0, 2, 280, 280);
+    ctx.clearRect(-140, -140, 280, 280);
+    const [x, y] = illustration(i, STAGES[i].pose, 1, 0, 0, R, false);
+    beacon(x, y, 1);
+    still.getContext('2d').drawImage(canvas, 0, 0);
+  });
+}
+
+function introduce(s, progress) {
   // The seed starts to appear while the final brain fibres are still in view.
   const open = smooth(-.38 * vh / unitPx, LEAD * .7, s);
   label(0, open, 0);
-  if (still) {
-    illustration(0, 0, open);
-    return;
-  }
   const seed = illustration(0, 0, open, 0, 0, R * mix(.48, 1, open), false);
   const start = -.125 * top / unitPx;
   const travel = smooth(start, LEAD, s);
@@ -656,15 +677,8 @@ function introduce(s, progress, still) {
   fly(path, travel, smooth(.85, .875, progress));
 }
 
-function transition(i, t, still) {
+function transition(i, t) {
   label(t < .5 ? i : i + 1, 1, 0);
-  if (still) {
-    const fade = smooth(.14, .86, t);
-    illustration(i, 1, 1 - fade);
-    illustration(i + 1, STAGES[i + 1].still[0], fade);
-    return;
-  }
-
   // Both drawings stay in view as the camera crosses the connecting fibre.
   const travel = ease(t);
   const compact = R > vw * .38;
@@ -679,31 +693,23 @@ function transition(i, t, still) {
   fly(f => bez(link, f), travel);
 }
 
-function hold(i, t, still) {
+function hold(i, t) {
   const fade = i === last ? smooth(.693, .77, t) : smooth(.88, 1, t);
   label(i, 1, smooth(0, .12, t) * (1 - fade));
-  if (still) {
-    const poses = STAGES[i].still;
-    const f = (poses.length - 1) * clamp((t - .06) / .82);
-    const k = min(poses.length - 2, floor(f)), blend = smooth(.37, .63, f - k);
-    illustration(i, poses[k], 1 - blend);
-    illustration(i, poses[k + 1], blend);
-    return;
-  }
   // Finish the drawing early so the completed silhouette gets a quiet hold.
-  const pose = i === last ? min(.895, t) : clamp((t - .044) / .84);
+  const pose = i === last ? min(STAGES[i].pose, t) : clamp((t - .044) / .84);
   illustration(i, pose, 1);
 }
 
-function finish(scroll, still) {
+function finish(scroll) {
   const x = title.x - vw / 2, y = title.y - scroll - centerY;
   const enter = 1 - (title.y - scroll) / vh;
-  const lift = still ? 0 : -.31 * vh * smooth(0, .67, enter);
+  const lift = -.31 * vh * smooth(0, .67, enter);
   const stars = 1 - smooth(.12, .62, enter);
   label(last, 1 - smooth(0, .38, enter), 0);
   if (stars > .002) {
-    illustration(last, .895, stars, 0, lift, R, still);
-    // Feather the stars out just above the type, even when the galaxy stays still.
+    illustration(last, STAGES[last].pose, stars, 0, lift, R, false);
+    // Feather the stars out just above the type.
     const edge = y - title.height;
     const fade = ctx.createLinearGradient(0, edge - .1 * vh, 0, edge);
     fade.addColorStop(0, 'transparent'); fade.addColorStop(1, '#000');
@@ -714,8 +720,6 @@ function finish(scroll, still) {
     ctx.fillRect(-vw / 2, edge - .1 * vh, vw, vh);
     ctx.restore();
   }
-  if (still) return;
-
   // Wind out of the spiral and land like a full stop on the moving baseline.
   const travel = smooth(.12, .63, enter);
   const turn = min(vw * .19, R * .71);
@@ -724,10 +728,13 @@ function finish(scroll, still) {
   fly(f => bez(link, f), travel, 1, 1 - settle);
 }
 
-let visible = false;
+let visible = false, brainVisible = true;
 function render(scroll, moving = false, stamp = performance.now()) {
-  const progress = clamp(scroll / max(1, top)), still = reduced.matches;
-  window.brainMotion?.show(progress, moving, stamp);
+  const progress = clamp(scroll / max(1, top));
+  // On a slow connection the poster can stand in for the entire brain sequence.
+  if (!window.brainMotion) document.querySelector('.brain').style.opacity = 1 - smooth(.78, 1, progress);
+  if (brainVisible || progress < 1) window.brainMotion?.show(progress, moving, stamp);
+  brainVisible = progress < 1;
   const s = (scroll - top) / unitPx;
   const on = progress > .81 && title.y - scroll > -NODE;
   if (on !== visible) { visible = on; layer.style.visibility = on ? 'visible' : 'hidden'; }
@@ -736,41 +743,56 @@ function render(scroll, moving = false, stamp = performance.now()) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, vw, vh);
   ctx.translate(vw / 2, centerY);
-  if (s < LEAD) introduce(s, progress, still);
-  else if (s >= total) finish(scroll, still);
+  if (s < LEAD) introduce(s, progress);
+  else if (s >= total) finish(scroll);
   else {
     const seg = plan.find(p => s < p.to);
     const t = (s - seg.from) / (seg.to - seg.from);
-    if (seg.kind === 'gap') transition(seg.i, t, still);
-    else hold(seg.i, t, still);
+    if (seg.kind === 'gap') transition(seg.i, t);
+    else hold(seg.i, t);
   }
   ctx.globalAlpha = 1;
 }
 
-// One clock drives the model and the illustration. Limit the lag near the
-// end so a fast scroll cannot leave the galaxy over the work canvas.
-let target = scrollY, shown = scrollY, glide = 0, glideAt = 0;
+// Follow native scroll exactly on touch and when changing direction. A small
+// bounded smoothing window softens discrete wheel steps on desktop only.
+let shown = scrollY, target = shown, glide = 0, lastFrame = 0;
 function step(stamp) {
   glide = 0;
-  const dt = glideAt ? min(.05, (stamp - glideAt) / 1000) : 1 / 60;
-  shown += (target - shown) * (1 - exp(-dt * 10));
-  const exit = smooth(total - 60, total, (target - top) / unitPx);
-  shown = max(shown, target - unitPx * mix(85, 3, exit));
-  if (abs(target - shown) < .45) shown = target;
-  const moving = shown !== target;
+  if (document.hidden) return;
+  const dt = lastFrame ? min(50, stamp - lastFrame) : 16;
+  const lag = clamp((total - (target - top) / unitPx) / 50) * .055 * vh;
+  const residual = (target - shown) * exp(-dt / 36);
+  shown = target - max(-lag, min(lag, residual));
+  if (abs(target - shown) < .5) shown = target;
+  const moving = target !== shown;
   render(shown, moving, stamp);
-  if (moving) { glideAt = stamp; glide = requestAnimationFrame(step); }
-  else glideAt = 0;
+  lastFrame = moving ? stamp : 0;
+  if (moving) glide = requestAnimationFrame(step);
 }
 function onScroll() {
-  target = scrollY;
-  if (reduced.matches || abs(target - shown) > 2.1 * vh || target >= top + total * unitPx) {
-    cancelAnimationFrame(glide); glide = glideAt = 0;
-    render(shown = target);
-  } else if (!glide) glide = requestAnimationFrame(step);
+  const next = scrollY;
+  if (reduced.matches || next === target || document.hidden) return;
+  const reverse = (next - target) * (target - shown) < 0;
+  if (narrow.matches || reverse || abs(next - shown) > .5 * vh) shown = next;
+  target = next;
+  if (!glide && !visible && target > title.y + NODE && shown > title.y + NODE && !brainVisible) return;
+  if (!glide) {
+    window.brainMotion?.pause();
+    glide = requestAnimationFrame(step);
+  }
 }
 function refresh() {
-  cancelAnimationFrame(glide); glide = glideAt = 0;
+  cancelAnimationFrame(glide); glide = lastFrame = 0;
+  if (document.hidden) return;
+  if (reduced.matches) {
+    visible = false;
+    layer.style.visibility = 'hidden';
+    document.querySelector('.brain').style.opacity = '';
+    drawStory();
+    return;
+  }
+  brainVisible = true;
   layout();
   render(shown = target = scrollY);
 }
@@ -779,7 +801,13 @@ addEventListener('resize', refresh);
 addEventListener('load', refresh);
 document.fonts.ready.then(refresh);
 reduced.addEventListener('change', refresh);
-document.addEventListener('portfolio-theme-change', () => render(shown, !!glide));
+document.addEventListener('portfolio-brain-ready', refresh);
+document.addEventListener('visibilitychange', refresh);
+document.addEventListener('portfolio-theme-change', () => {
+  if (document.hidden) return;
+  if (reduced.matches) drawStory();
+  else if (visible) render(shown, !!glide);
+});
 refresh();
 const idle = window.requestIdleCallback || (f => setTimeout(f, 200));
 STAGES.forEach((_, i) => idle(() => picture(i)));

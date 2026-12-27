@@ -65,8 +65,8 @@ registerProject({
       </div>
     </div>
     <div class="bk-actions" hidden>
-      <button type="button" data-act="open">Open it <span aria-hidden="true">→</span></button>
-      <button type="button" data-act="back">Put back</button>
+      <button class="action" type="button" data-act="open">Open it <span class="arrow" aria-hidden="true">→</span></button>
+      <button class="action" type="button" data-act="back">Put back</button>
     </div>
   </div>
 
@@ -82,7 +82,7 @@ registerProject({
 </article>
 `,
   init(article) {
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const {reduced} = portfolioMotion;
     const spines = [...article.querySelectorAll('.bk-spine')];
     const book = article.querySelector('.bk-book');
     const actions = article.querySelector('.bk-actions');
@@ -114,7 +114,7 @@ registerProject({
       setState('out');
       status.textContent = `${b.title} by ${b.author}, off the shelf.`;
       // Off the shelf: it rises with its spine to you, then turns to show its cover.
-      if (!reduced) book.animate([
+      if (!reduced.matches) book.animate([
         {opacity: 0, transform: 'translateY(70px) rotateY(62deg) scale(.82)'},
         {opacity: 1, offset: .25},
         {opacity: 1, transform: 'none'}
@@ -134,9 +134,9 @@ registerProject({
       current = -1;
       setState('');
       const done = () => { if (current === -1) book.hidden = actions.hidden = true; };
-      if (reduced) done();
+      if (reduced.matches) done();
       else book.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateY(60px) rotateY(62deg) scale(.85)'}],
-        {duration: 380, easing: 'cubic-bezier(.55,0,1,.45)'}).onfinish = done;
+        {duration: 520, easing: 'cubic-bezier(.65,0,.35,1)'}).onfinish = done;
       spine.focus({preventScroll: true});
     }
     function select(i) {

@@ -97,7 +97,7 @@ class PullCord {
     this.cord = root.querySelector(".pcd-cord");
     this.twist = root.querySelector(".pcd-twist");
     this.hit = root.querySelector(".pcd-hit");
-    this.reduce = matchMedia("(prefers-reduced-motion: reduce)");
+    this.reduce = portfolioMotion.reduced;
 
     const N = PullCord.N;
     this.x = new Float32Array(N); this.y = new Float32Array(N);
@@ -209,6 +209,13 @@ class PullCord {
   /** A pull made for it: down past the click, a moment held, let go. */
   #pull() {
     if (this.grab) return;
+    if (this.reduce.matches) {
+      this.ext = this.ev = 0;
+      this.#rest();
+      this.#draw();
+      this.#toggle();
+      return;
+    }
     this.auto = { t: 0, x0: this.x[PullCord.N - 1] };
     this.clicked = false;
     this.#kick();

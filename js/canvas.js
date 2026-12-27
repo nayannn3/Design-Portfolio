@@ -1,7 +1,4 @@
-// "See my work": a window previewing an infinite 2D canvas of work. The preview only drifts; nothing in it
-// responds to the pointer, but a click anywhere on it opens the canvas full screen, as Go (or a link ending in
-// #work) does. Full screen, the canvas can be dragged, filtered and listed, and a project opens in a popup over
-// the blurred canvas (its own link: #work/<project id>).
+// The preview opens the full gallery. Project links are active only inside it.
 // A project with page: true has its own file, projects/<id>.js, loaded when it first opens (see projects/README.md).
 // Other projects show sample write-ups.
 (() => {
@@ -13,10 +10,15 @@ const world = document.getElementById('cv-world');
 const list = document.getElementById('cv-list');
 const go = document.getElementById('go');
 const closeBtn = document.getElementById('cv-close');
+const toolbar = win.querySelector('.cv-bar');
 const slot = win.parentElement;
 const section = win.closest('section') || slot;
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const EASE_OUT = 'cubic-bezier(.16,1,.3,1)', EASE_MOVE = 'cubic-bezier(.7,0,.15,1)', EASE_IN = 'cubic-bezier(.55,0,1,.45)';
+const {reduced, compact} = portfolioMotion;
+const preview = section.querySelector('.work-preview');
+const previewOpen = section.querySelector('.preview-open');
+let galleryOpener = go;
+const duration = parseFloat(getComputedStyle(win).getPropertyValue('--dur-gallery')) || 520;
+const EASE_OUT = 'cubic-bezier(.16,1,.3,1)', EASE_MOVE = 'cubic-bezier(.7,0,.15,1)';
 // "#work" is the canvas screen's own address. No element carries that id, so the browser never
 // jumps or moves focus for it; this script decides what the page does instead.
 
@@ -349,18 +351,18 @@ const TILES = [];
 const MAX_VIEWS = Math.max(...PROJECTS.map(p => artOf(p).length));
 for (let v = 0; v < MAX_VIEWS; v++) PROJECTS.filter(p => artOf(p)[v]).forEach(p => TILES.push({
   key: p.id + v, p,
-  html: `<a class="tile ${p.group}" href="${href(p)}" data-project="${p.id}" draggable="false" tabindex="-1"><span class="art">${artOf(p)[v]()}</span>`
+  html: `<a class="tile ${p.group}" href="${href(p)}" data-project="${p.id}" draggable="false" tabindex="-1"><span class="art" aria-hidden="true">${artOf(p)[v]()}</span>`
       + featuredLabel(p) + `<span class="cap"><b>${esc(p.title)}</b><i>${byline(p)}</i></span></a>`
 }));
 
 /* ---------------- the infinite canvas ---------------- */
-let filter = 'all', listMode = false, items = TILES, step = stepFor(TILES.length);
+let filter = 'all', listMode = compact.matches, items = TILES, step = stepFor(TILES.length);
 let cw = 232, ch = 296, ox = 0, oy = 0, vx = 0, vy = 0;
+const gridTop = 60;
+let gridBottom = 0;
 let full = false, pushed = false, onScreen = false, drag = null, suppress = false;
 let raf = 0, last = 0;
 const cells = new Map(), pool = [];
-const DRIFT_X = 10, DRIFT_Y = 2; // px per second, preview only
-
 // Round down to keep alternate views of a project out of the same column on adjacent rows.
 function stepFor(n) {
   for (let s = Math.max(2, Math.floor(n * .38)); s < n + 2; s++) {
@@ -373,7 +375,20 @@ const tileAt = (c, r) => { const n = items.length; return items[(((c + r * step)
 
 function readSize() {
   const s = getComputedStyle(win);
-  const w = parseFloat(s.getPropertyValue('--cw')) || 232, h = parseFloat(s.getPropertyValue('--ch')) || 296;
+  let w = parseFloat(s.getPropertyValue('--cw')) || 232, h = parseFloat(s.getPropertyValue('--ch')) || 296;
+  if (full) {
+    gridBottom = toolbar.offsetTop - 6;
+    h = Math.min(h, Math.max(150, gridBottom - gridTop - 12));
+  }
+  if (!full && !compact.matches) {
+    // Start with two complete rows, then recycle covers as they drift past.
+    const cols = Math.max(3, Math.min(5, Math.round(view.clientWidth / w)));
+    w = view.clientWidth / cols;
+    h = view.clientHeight / 2;
+    step = cols;
+  }
+  world.style.setProperty('--cw', w + 'px');
+  world.style.setProperty('--ch', h + 'px');
   if (w !== cw || h !== ch) { ox *= w / cw; oy *= h / ch; cw = w; ch = h; clearCells(); }
 }
 function clearCells() { for (const el of cells.values()) { el.remove(); pool.push(el); } cells.clear(); }
@@ -381,9 +396,11 @@ function makeCell() { const el = document.createElement('div'); el.className = '
 
 // Only the cells in view exist; the world layer moves, cells are recycled at the edges.
 function layout() {
+  if (document.hidden || (full ? listMode : compact.matches || !onScreen)) return;
   const W = view.clientWidth, H = view.clientHeight;
-  const c0 = Math.floor(ox / cw) - 1, c1 = Math.floor((ox + W) / cw) + 1;
-  const r0 = Math.floor(oy / ch) - 1, r1 = Math.floor((oy + H) / ch) + 1;
+  const buffer = full ? 1 : 0;
+  const c0 = Math.floor(ox / cw) - buffer, c1 = Math.ceil((ox + W) / cw) + buffer - 1;
+  const r0 = Math.floor(oy / ch) - buffer, r1 = Math.ceil((oy + H) / ch) + buffer - 1;
   for (const [k, el] of cells) {
     if (el._c < c0 || el._c > c1 || el._r < r0 || el._r > r1) { el.remove(); pool.push(el); cells.delete(k); }
   }
@@ -391,37 +408,76 @@ function layout() {
     const k = c + ',' + r;
     if (cells.has(k)) continue;
     const tile = tileAt(c, r), el = pool.pop() || makeCell();
-    if (el._key !== tile.key) { el.innerHTML = tile.html; el._key = tile.key; }
+    if (el._key !== tile.key) { el.innerHTML = tile.html; el._key = tile.key; el._visible = null; }
     el._c = c; el._r = r;
     el.style.transform = `translate(${c * cw}px,${r * ch}px)`;
     world.appendChild(el);
     cells.set(k, el);
   }
   world.style.transform = `translate3d(${-ox}px,${-oy}px,0)`;
+  if (!full) return;
+
+  // The grid recycles a buffer of offscreen copies. Only expose the visible
+  // cards to Tab and screen readers, keeping at least one stop in a short view.
+  const left = Math.ceil(ox / cw), right = Math.max(left, Math.floor((ox + W) / cw) - 1);
+  const top = Math.ceil((oy + gridTop) / ch);
+  const bottom = Math.max(top, Math.floor((oy + gridBottom) / ch) - 1);
+  for (const cell of cells.values()) {
+    const visible = cell._c >= left && cell._c <= right && cell._r >= top && cell._r <= bottom;
+    if (visible === cell._visible) continue;
+    const link = cell.firstElementChild;
+    if (!visible && link === document.activeElement) continue;
+    cell._visible = visible;
+    link.tabIndex = visible ? 0 : -1;
+    if (visible) cell.removeAttribute('aria-hidden');
+    else cell.setAttribute('aria-hidden', 'true');
+  }
 }
 
-const drifting = () => !full && !drag && onScreen && !reduced.matches && !document.hidden; // the preview's slow drift
-const gliding = () => Math.abs(vx) + Math.abs(vy) > 1;
-function schedule() { if (!raf && (onScreen || full) && (drag || gliding() || drifting())) raf = requestAnimationFrame(tick); }
+// Move just far enough to put the complete card between the title and controls.
+function revealCard(c, r) {
+  stopGlide();
+  ox = Math.min(c * cw, Math.max(ox, (c + 1) * cw - view.clientWidth));
+  oy = Math.min(r * ch - gridTop, Math.max(oy, (r + 1) * ch - gridBottom));
+  layout();
+  return cells.get(c + ',' + r)?.firstElementChild;
+}
+world.addEventListener('focusin', e => {
+  if (!full || !e.target.matches('.tile:focus-visible')) return;
+  const cell = e.target.parentElement;
+  revealCard(cell._c, cell._r);
+});
+
+const drifting = () => !full && onScreen && !compact.matches && !reduced.matches;
+function stopGlide() {
+  cancelAnimationFrame(raf);
+  raf = last = vx = vy = 0;
+}
+function schedule() {
+  if (!raf && !drag && !document.hidden &&
+      (drifting() || (full && !win.inert && !listMode && Math.abs(vx) + Math.abs(vy) > 1)))
+    raf = requestAnimationFrame(tick);
+}
 function tick(now) {
   raf = 0;
   const dt = last ? Math.min(.05, (now - last) / 1000) : 1 / 60;
   last = now;
-  if (!drag) {
-    if (gliding()) {
-      ox += vx * dt; oy += vy * dt;
-      const k = Math.exp(-dt * 3.4); vx *= k; vy *= k;
-      if (!gliding()) vx = vy = 0;
-    } else if (drifting()) { ox += DRIFT_X * dt; oy += DRIFT_Y * dt; }
-  }
+  if (full) {
+    ox += vx * dt; oy += vy * dt;
+    const k = Math.exp(-dt * 3.4);
+    vx *= k; vy *= k;
+  } else if (drifting()) {
+    ox += 10 * dt; oy += 2 * dt;
+  } else return stopGlide();
   layout();
-  if (drag || gliding() || drifting()) raf = requestAnimationFrame(tick); else last = 0;
+  schedule();
+  if (!raf) stopGlide();
 }
 
 /* ---------------- drag, glide, wheel, keys: full screen only ---------------- */
-// The window is inert unless it's full screen with no project over it, so its own listeners need no such checks.
 view.addEventListener('pointerdown', e => {
-  if (e.button !== 0 || e.target.closest('.cv-bar, .cv-close, .cv-list')) return;
+  if (!full || listMode || e.button !== 0 || e.target.closest('.cv-bar, .cv-close, .cv-list')) return;
+  stopGlide();
   const now = performance.now();
   drag = {id: e.pointerId, x: e.clientX, y: e.clientY, ox, oy, moved: false, lx: e.clientX, ly: e.clientY, lt: now};
   vx = vy = 0;
@@ -466,11 +522,11 @@ view.addEventListener('click', e => {
   const a = e.target.closest && e.target.closest('a[data-project]');
   if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   e.preventDefault();
-  openProject(a.dataset.project, a);
+  if (full) openProject(a.dataset.project, a);
 });
 
 view.addEventListener('wheel', e => {
-  if (listMode) return;
+  if (!full || listMode) return;
   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.clientHeight : 1;
   let dx = e.deltaX * unit, dy = e.deltaY * unit;
   if (e.shiftKey && !dx) { dx = dy; dy = 0; }
@@ -499,7 +555,9 @@ document.addEventListener('keydown', e => {
   const d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key];
   if (!d || inList) return;
   e.preventDefault();
-  if (reduced.matches) { ox += d[0] * cw; oy += d[1] * ch; layout(); }
+  const cell = e.target.closest('.cell');
+  if (cell) revealCard(cell._c + d[0], cell._r + d[1])?.focus({preventScroll: true});
+  else if (reduced.matches) { ox += d[0] * cw; oy += d[1] * ch; layout(); }
   else { vx += d[0] * cw * 3.4; vy += d[1] * ch * 3.4; schedule(); }
 });
 function trapIn(root, e) {
@@ -511,73 +569,78 @@ function trapIn(root, e) {
 }
 
 /* ---------------- filters and list view ---------------- */
-function renderList() {
-  const showing = listMode && full; // the list is a full-screen view; the preview always shows the grid
-  const ps = PROJECTS.filter(p => filter === 'all' || p.group === filter);
-  list.innerHTML = `<ul>${ps.map(p => `<li><a href="${href(p)}" data-project="${p.id}"${showing ? '' : ' tabindex="-1"'}>`
+function rows(projects) {
+  return `<ul>${projects.map(p => `<li><a href="${href(p)}" data-project="${p.id}">`
     + `<span class="thumb" aria-hidden="true">${artOf(p)[0]()}</span><span><b>${esc(p.title)}</b>${featuredLabel(p)}<br><small>${byline(p)}</small></span>`
     + `<span class="arrow" aria-hidden="true">→</span></a></li>`).join('')}</ul>`;
-  list.classList.toggle('sr', !showing);
+}
+function renderList() {
+  const showing = listMode && full;
+  const ps = PROJECTS.filter(p => filter === 'all' || p.group === filter);
+  list.innerHTML = showing ? rows(ps) : '';
+  list.scrollTop = 0;
+  list.hidden = !showing;
   win.classList.toggle('listing', showing);
+  win.querySelectorAll('[data-filter]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.filter === filter)));
+  win.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.view === 'list') === listMode)));
+}
+function resetGrid() {
+  stopGlide();
+  clearCells();
+  const n = PROJECTS.filter(p => filter === 'all' || p.group === filter).length;
+  const cols = Math.max(1, Math.min(n, Math.floor(view.clientWidth / cw)));
+  step = filter === 'all' ? stepFor(items.length) : cols;
+  ox = (cols * cw - view.clientWidth) / 2;
+  oy = -Math.max(72, (view.clientHeight - Math.ceil(n / cols) * ch) / 2);
+}
+function revealView() {
+  renderList();
+  layout();
+  const content = listMode ? list.firstElementChild : world;
+  content.getAnimations().forEach(a => a.cancel());
+  if (!reduced.matches) content.animate([{opacity: .3}, {opacity: 1}], {duration, easing: EASE_OUT});
 }
 function setFilter(f) {
   if (f === filter) return;
   filter = f;
   items = f === 'all' ? TILES : TILES.filter(tl => tl.p.group === f);
-  step = stepFor(items.length);
-  // Centre the selected group's first covers, keeping the Featured label below the header.
-  if (f !== 'all') {
-    const n = PROJECTS.filter(p => p.group === f).length, W = view.clientWidth;
-    const cols = W >= n * cw ? n : n % 3 === 0 && W >= 3 * cw ? 3 : 2;
-    if (cols < n) step = cols;
-    ox = cols / 2 * cw - W / 2;
-    oy = Math.ceil(n / cols) / 2 * ch - view.clientHeight / 2;
-    if (f === 'projects') oy = Math.min(oy, -84);
-    vx = vy = 0;
-  }
-  clearCells(); layout(); renderList();
-  win.querySelectorAll('[data-filter]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.filter === f)));
-  if (!reduced.matches && !listMode) world.animate([{opacity: 0}, {opacity: 1}], {duration: 480, easing: EASE_OUT});
+  resetGrid();
+  revealView();
 }
 function setView(v) {
+  if (listMode === (v === 'list')) return;
   listMode = v === 'list';
-  win.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === v)));
-  renderList();
-  schedule();
+  stopGlide();
+  revealView();
 }
 win.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => setFilter(b.dataset.filter)));
 win.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
 
-/* ---------------- Go, or a click on the preview: open the canvas full screen ---------------- */
+/* ---------------- Full-screen work gallery ---------------- */
 const insetOf = r => `inset(${Math.max(0, r.top)}px ${Math.max(0, innerWidth - r.right)}px ${Math.max(0, innerHeight - r.bottom)}px ${Math.max(0, r.left)}px round 18px)`;
 let closing = null; // the close animation, while it runs
-// The window takes no input while it's a preview, while it shrinks back, or while a project covers it.
-// As a resting preview, the whole window is one target instead: a click on it opens the canvas (see below).
 function updateInert() {
   win.inert = !full || !!closing || popId !== null;
-  slot.classList.toggle('openable', !full);
+  previewOpen.hidden = full;
+  if (win.inert) stopGlide();
 }
 function openFull(animate) {
   if (closing) { const a = closing; closing = null; a.cancel(); updateInert(); closeBtn.focus({preventScroll: true}); return; } // reopened mid-close
   if (full) return;
-  const before = view.getBoundingClientRect();
   const root = document.documentElement;
   root.style.setProperty('--sbw', (innerWidth - root.clientWidth) + 'px'); // keep the page from shifting when its scrollbar goes
   full = true;
   win.classList.add('full');
   root.classList.add('lock');
+  document.dispatchEvent(new Event('portfolio-gallery-change'));
   updateInert();
-  const after = view.getBoundingClientRect();
-  if (before.bottom > 0 && before.top < innerHeight) {
-    ox += after.left - before.left;  // keep every tile exactly where it was on screen
-    oy += after.top - before.top;
-  }
-  vx = vy = 0;
-  layout();
+  readSize();
+  resetGrid();
   renderList();
+  layout();
   if (animate && !reduced.matches) {
     win.animate([{clipPath: insetOf(slot.getBoundingClientRect())}, {clipPath: 'inset(0px 0px 0px 0px round 0px)'}],
-      {duration: 720, easing: EASE_MOVE});
+      {duration, easing: EASE_MOVE});
   }
   closeBtn.focus({preventScroll: true});
 }
@@ -592,29 +655,29 @@ function closeFull(animate) {
   closePopup(false); // a project never outlives the canvas it was opened from
   revealSection();
   const finish = () => {
-    const before = view.getBoundingClientRect();
     win.classList.remove('full');
     document.documentElement.classList.remove('lock');
     full = false;
+    document.dispatchEvent(new Event('portfolio-gallery-change'));
     updateInert();
+    filter = 'all';
+    items = TILES;
+    ox = oy = 0;
+    readSize();
+    clearCells();
     renderList();
-    const after = view.getBoundingClientRect();
-    if (after.bottom > 0 && after.top < innerHeight) {
-      ox += after.left - before.left;
-      oy += after.top - before.top;
-    }
-    vx = vy = 0;
-    layout(); schedule();
-    go.focus({preventScroll: true});
+    layout();
+    galleryOpener.focus({preventScroll: true});
+    schedule();
   };
   if (animate && !reduced.matches) {
     const a = win.animate([{clipPath: 'inset(0px 0px 0px 0px round 0px)'}, {clipPath: insetOf(slot.getBoundingClientRect())}],
-      {duration: 540, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards'});
+      {duration, easing: EASE_MOVE, fill: 'forwards'});
     closing = a;
     updateInert();
     const end = () => { if (closing !== a) return; closing = null; finish(); a.cancel(); };
     a.onfinish = end;
-    setTimeout(end, 660); // in case animation frames stall (a background tab, a busy page)
+    setTimeout(end, duration + 120); // in case animation frames stall (a background tab, a busy page)
   } else finish();
 }
 function requestClose() {
@@ -622,19 +685,19 @@ function requestClose() {
   history.replaceState(null, '', location.pathname + location.search);
   closeFull(true);
 }
-function enterCanvas() {
+function enterCanvas(e) {
+  e.preventDefault();
   if (full && !closing) return;
+  galleryOpener = e.currentTarget;
   history.pushState({work: true}, '', '#work');
   pushed = true;
   openFull(true);
 }
-go.addEventListener('click', e => { e.preventDefault(); enterCanvas(); });
-// The preview is inert, so a click on it lands on the slot itself. Clicks inside the open canvas bubble up here
-// as well (their target is inside the window), and the shrinking window ignores clicks: neither opens anything.
-slot.addEventListener('click', e => { if (e.target === slot && !full) enterCanvas(); });
+go.addEventListener('click', enterCanvas);
+previewOpen.addEventListener('click', enterCanvas);
 closeBtn.addEventListener('click', requestClose);
 
-/* ---------------- a project, in a popup over the blurred canvas ---------------- */
+/* ---------------- a project, in a popup over the gallery ---------------- */
 const pop = document.getElementById('pop');
 const popFrame = pop.querySelector('.pop-frame');
 const popScrim = pop.querySelector('.pop-scrim');
@@ -671,7 +734,7 @@ function loadPage(p) {
   }));
 }
 const preloadPage = e => { const a = e.target.closest && e.target.closest('a[data-project]'); if (a) loadPage(byId(a.dataset.project)); };
-view.addEventListener('pointerover', preloadPage);
+view.addEventListener('pointerover', e => { if (full) preloadPage(e); });
 view.addEventListener('focusin', preloadPage);
 
 // Placeholder write-ups, shaped by the kind of work. The guidance doubles as sample text.
@@ -808,11 +871,10 @@ function showPopup(p, page, animate) {
   popScroll.scrollTop = 0;
   updateInert();
   if (animate && !reduced.matches) {
-    popScrim.animate([{opacity: 0}, {opacity: 1}], {duration: 420, easing: EASE_OUT});
-    popFrame.animate([{opacity: 0, transform: 'translateY(48px) scale(.965)'}, {opacity: 1, transform: 'none'}],
-      {duration: 680, easing: EASE_OUT});
+    popScrim.animate([{opacity: 0}, {opacity: 1}], {duration, easing: EASE_OUT});
+    popFrame.animate([{opacity: 0, transform: 'translateY(16px)'}, {opacity: 1, transform: 'none'}],
+      {duration, easing: EASE_OUT});
   }
-  // js/motion.js animates the project's title and opening lines
   document.dispatchEvent(new CustomEvent('project-open', {detail: {body: popBody, animate: !!animate}}));
   popScroll.focus({preventScroll: true}); // so arrow keys and space scroll the project straight away
   if (LIBRARIES[id]) syncCover();
@@ -835,14 +897,14 @@ function closePopup(animate) {
   };
   if (animate && !reduced.matches) {
     const anims = [
-      popScrim.animate([{opacity: 1}, {opacity: 0}], {duration: 280, easing: EASE_IN, fill: 'forwards'}),
-      popFrame.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateY(24px) scale(.98)'}],
-        {duration: 260, easing: EASE_IN, fill: 'forwards'})
+      popScrim.animate([{opacity: 1}, {opacity: 0}], {duration, easing: EASE_MOVE, fill: 'forwards'}),
+      popFrame.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateY(16px)'}],
+        {duration, easing: EASE_MOVE, fill: 'forwards'})
     ];
     popClosing = anims;
     const end = () => { if (popClosing !== anims) return; finish(); anims.forEach(a => a.cancel()); };
     anims[1].onfinish = end;
-    setTimeout(end, 360); // in case animation frames stall
+    setTimeout(end, duration + 120); // in case animation frames stall
   } else finish();
 }
 function requestClosePopup() {
@@ -872,20 +934,36 @@ addEventListener('popstate', () => {
 });
 
 /* ---------------- start ---------------- */
+preview.innerHTML = rows(PROJECTS.filter(p => p.group === 'projects'));
 readSize();
-// Start with a complete row of illustrations and room for the Featured label.
-ox = (Math.max(2, Math.round(view.clientWidth / cw)) * cw - view.clientWidth) / 2;
-oy = Math.min(-16, (Math.max(1, Math.round(view.clientHeight / ch)) * ch - view.clientHeight) / 2);
-layout();
 renderList();
 updateInert();
-new ResizeObserver(() => { readSize(); layout(); }).observe(view);
+compact.addEventListener('change', () => {
+  listMode = compact.matches;
+  readSize();
+  if (full) resetGrid();
+  renderList();
+  layout();
+  schedule();
+});
+new ResizeObserver(() => {
+  readSize();
+  layout();
+}).observe(view);
 new IntersectionObserver(entries => {
   onScreen = entries[entries.length - 1].isIntersecting;
-  if (onScreen) { last = 0; schedule(); }
-}, {rootMargin: '120px'}).observe(win);
-document.addEventListener('visibilitychange', () => { last = 0; schedule(); });
-if (reduced.addEventListener) reduced.addEventListener('change', schedule);
+  if (onScreen) { layout(); schedule(); }
+  else if (!full) stopGlide();
+}).observe(win);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopGlide();
+  else { layout(); schedule(); }
+});
+reduced.addEventListener('change', () => {
+  stopGlide();
+  if (!full && reduced.matches) { ox = oy = 0; layout(); }
+  schedule();
+});
 const startProject = hashProject();
 if (location.hash === '#work' || startProject) {   // arriving on the canvas, or straight onto a project
   revealSection();
