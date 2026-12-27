@@ -219,6 +219,10 @@ html.lock :is(.cord-slot,.site-nav,.motion-toggle){visibility:hidden}
 .copy-status:empty{padding:0}
 .foot-flower{position:relative;width:clamp(80px,26vw,340px);aspect-ratio:1;pointer-events:none}
 .foot-flower canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* At rest its petals can be dragged off (js/process.js). The round corners keep empty space out of the way. */
+.foot-flower.at-rest canvas{pointer-events:auto;touch-action:none;border-radius:50%;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.loose-petal{position:fixed;left:0;top:0;z-index:55;pointer-events:none;will-change:transform,opacity}
 [data-motion="full"] .foot-flower.at-rest canvas{animation:breathe 12s ease-in-out .8s infinite}
 @keyframes breathe{50%{scale:var(--breath,1.018)}}
 .foot .row{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;
@@ -761,12 +765,14 @@ html[data-motion="full"],[data-motion="full"] :where(body,.page,.copy .soft,.cue
 [data-motion="full"] .copy::before{transition:background-color .5s var(--ease-in-out)}
 [data-motion="full"] :is(.pcd-cord,.pcd-twist){transition:stroke .5s var(--ease-in-out)}
 
-/* ---- cursor: a grainy red dot with a trail, for mouse and trackpad only (js/motion.js) ---- */
-#scene.custom-pointer{cursor:none!important}
+/* ---- cursor: a grainy red dot with a trail, blue over actions, for mouse and trackpad only (js/motion.js) ---- */
+:root.custom-pointer,:root.custom-pointer *{cursor:none!important}
 .cursor{position:fixed;left:0;top:0;z-index:2147483000;pointer-events:none;width:0;height:0;overflow:visible}
 .cursor i{position:absolute;left:0;top:0;width:var(--s);height:var(--s);margin:calc(var(--s) / -2) 0 0 calc(var(--s) / -2);border-radius:50%;
-  background:var(--red);mask:var(--grain) center/100% 100%;will-change:transform;opacity:0;transition:opacity .3s var(--ease-out)}
+  background:var(--red);mask:var(--grain) center/100% 100%;will-change:transform;opacity:0;transition:opacity .3s var(--ease-out),background-color var(--dur-fast)}
 .cursor.on i{opacity:var(--o,1)}
+.cursor.on-action i{background-color:var(--blue)}
+:root:not([data-motion="full"]) .cursor i:not(:first-child){display:none}
 
 :root:not([data-motion="full"]){
   --dur-press:0s;--dur-fast:0s;--dur:0s;--dur-gallery:0s;--dur-slow:0s;scroll-behavior:auto}

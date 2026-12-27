@@ -375,18 +375,33 @@
     g.fillRect(9,55,80,32);
   }
 
+  // Where a petal sits on the finished flower. open runs from bud to full size.
+  const petalCount = 63;
+  function petalPose(i,open = 1) {
+    const scale = (34+202*Math.sqrt(i/(petalCount-1)))/220;
+    return {
+      angle: i*2.399963+.28-.42*(1-open),
+      sx: scale*(.94+.12*cos(i*18))*(.46+.54*open),
+      sy: scale*open
+    };
+  }
+
+  // Petals a visitor has touched, by index: {lean, stretch} while tugged, {open} while regrowing.
+  const touched = new Map();
+
   function drawBloom(g,t) {
     g.translate(320,260);
     // Open the inner petals first. Draw the outer ones behind them.
     const growth = 1-(1-t)**1.65;
-    for (let i = 62; i >= 0; i--) {
-      const radius = Math.sqrt(i/62);
-      const open = ease((growth-.46*radius)/.54);
+    for (let i = petalCount-1; i >= 0; i--) {
+      const radius = Math.sqrt(i/(petalCount-1));
+      const {open: regrown = 1, lean = 0, stretch = 1} = touched.get(i) || {};
+      const open = ease((growth-.46*radius)/.54)*regrown;
       if (!open) continue;
-      const scale = (34+202*radius)/220;
+      const pose = petalPose(i,open);
       g.save();
-      g.rotate(i*2.399963+.28-.42*(1-open));
-      g.scale(scale*(.94+.12*cos(i*18))*(.46+.54*open), scale*open);
+      g.rotate(pose.angle+lean);
+      g.scale(pose.sx/Math.sqrt(stretch),pose.sy*stretch);
       g.drawImage(plate('petal',i%3),-68,-223);
       g.restore();
     }
@@ -477,6 +492,7 @@
     else flowerSlot.style.removeProperty('--breath');
     chapters.classList.toggle('is-exiting',amount > 0);
     if (!amount) {
+      letGo();
       finale.append(flower);
       flower.style.removeProperty('transform');
       chapters.style.removeProperty('--pc-copy');
@@ -567,6 +583,7 @@
   }
 
   function layout() {
+    letGo();
     handoff(0);
     for (const canvas of artwork) if (canvas) resolutions.delete(canvas);
     if (compact.matches !== wasCompact) { wave = null; wasCompact = compact.matches; }
@@ -603,6 +620,188 @@
     layers.clear();
     jobs.clear();
   }
+
+  // ---- plucking: drag a petal off the footer flower and another grows in its place ----
+  const PLUCK = 28;       // how far to pull before a petal comes away, in CSS pixels
+  const REGROW = 1300, REGROW_DELAY = 160, FALL = 1000;
+  const petalPath = new Path2D(petal);
+  const probe = document.createElement('canvas').getContext('2d');
+  const loose = new Set();  // petals that have come away: in the hand, or falling
+  let grip = null, tendFrame = 0, tendLast = 0;
+
+  // The canvas covers a square slot, so its height sets the drawing's scale.
+  function flowerSpace() {
+    const box = flower.getBoundingClientRect();
+    return {x: box.left+box.width/2, y: box.top+box.height/2, k: box.height/520};
+  }
+  function toPetal(i,x,y) {
+    const {angle,sx,sy} = petalPose(i), c = cos(angle), s = sin(angle);
+    return {x: (x*c+y*s)/sx, y: (y*c-x*s)/sy};
+  }
+  // The inner petals lie on top, so the first match is the one in view.
+  function petalAt(clientX,clientY) {
+    const space = flowerSpace();
+    const x = (clientX-space.x)/space.k, y = (clientY-space.y)/space.k;
+    if (hypot(x,y) < 11) return null;
+    for (let i = 0; i < petalCount; i++) {
+      if (touched.get(i)?.open !== undefined) continue;
+      const local = toPetal(i,x,y);
+      if (probe.isPointInPath(petalPath,local.x,local.y)) return {i,local};
+    }
+    return null;
+  }
+
+  function tug() {
+    const {i,startX,startY,x,y} = grip, {k} = flowerSpace();
+    const {angle,sy} = petalPose(i), length = 220*sy;
+    const px = (x-startX)/k, py = (y-startY)/k;
+    const along = px*sin(angle)-py*cos(angle), across = px*cos(angle)+py*sin(angle);
+    // Keep the outermost tips inside the canvas as they stretch.
+    const reach = Math.min(.25,256/length-1);
+    touched.set(i,{
+      lean: .4*Math.tanh(across/length),
+      stretch: 1+reach*Math.tanh(along/(length*reach+8))
+    });
+  }
+
+  function pluck() {
+    const {i,local,x,y} = grip, {lean,stretch} = touched.get(i), space = flowerSpace();
+    const pose = petalPose(i), angle = pose.angle+lean;
+    const sx = pose.sx/Math.sqrt(stretch)*space.k, sy = pose.sy*stretch*space.k;
+    const ratio = Math.min(2,devicePixelRatio || 1);
+    const el = document.createElement('canvas');
+    el.className = 'loose-petal';
+    el.setAttribute('aria-hidden','true');
+    el.width = Math.ceil(136*sx*ratio); el.height = Math.ceil(226*sy*ratio);
+    el.style.width = 136*sx+'px'; el.style.height = 226*sy+'px';
+    el.getContext('2d').drawImage(plate('petal',i%3),0,0,el.width,el.height);
+    // It turns around the spot being held.
+    const ox = (68+local.x)*sx, oy = (223+local.y)*sy;
+    el.style.transformOrigin = ox+'px '+oy+'px';
+    const u = local.x*sx, v = local.y*sy;
+    const part = {
+      el, ox, oy, angle, x, y, px: x, py: y, vx: 0, vy: 0, swing: 0, age: -1,
+      // Close the small gap between the stretched petal and the pointer over a few frames.
+      gapX: space.x+u*cos(angle)-v*sin(angle)-x, gapY: space.y+u*sin(angle)+v*cos(angle)-y
+    };
+    loose.add(part);
+    grip.part = part;
+    place(part);
+    document.body.append(el);
+    if (reduced.matches) touched.delete(i);
+    else touched.set(i,{open: 0, born: performance.now()+REGROW_DELAY});
+  }
+
+  function place(part) {
+    part.el.style.transform = 'translate('+(part.x+part.gapX-part.ox)+'px,'+(part.y+part.gapY-part.oy)+'px) rotate('+(part.angle+part.swing)+'rad)';
+  }
+
+  function drift(part,dt) {
+    if (part.age < 0) {
+      // In the hand: follow the pointer and trail a little behind its movement.
+      const blend = 1-Math.exp(-dt/50);
+      part.vx += ((part.x-part.px)/dt-part.vx)*blend;
+      part.vy += ((part.y-part.py)/dt-part.vy)*blend;
+      part.px = part.x; part.py = part.y;
+    } else {
+      part.age += dt;
+      const drag = 1-Math.exp(-dt/260);
+      part.vx += (.05*sin(part.age/170)-part.vx)*drag;
+      part.vy += (.1-part.vy)*drag;
+      part.x += part.vx*dt; part.y += part.vy*dt;
+      part.angle += .0011*dt*part.spin;
+      part.el.style.opacity = 1-ease(part.age/FALL);
+    }
+    const fade = Math.exp(-dt/45);
+    part.gapX *= fade; part.gapY *= fade;
+    const lag = reduced.matches ? 0 : .5*Math.tanh(part.vx*.9);
+    part.swing += (lag-part.swing)*(1-Math.exp(-dt/90));
+    place(part);
+    if (part.age >= FALL) discard(part);
+  }
+  function discard(part) {
+    part.el.remove();
+    loose.delete(part);
+  }
+
+  function tend(time) {
+    tendFrame = 0;
+    const dt = Math.max(1,Math.min(50,tendLast ? time-tendLast : 16));
+    tendLast = time;
+    let growing = false;
+    for (const [i,state] of touched) {
+      if (state.born !== undefined) {
+        const t = (time-state.born)/REGROW;
+        if (t >= 1) touched.delete(i);
+        else { state.open = ease(1-(1-clamp(t))**1.65); growing = true; }
+      } else if (state.let !== undefined) {
+        // Let go too early: spring back into place.
+        const t = (time-state.let)/420;
+        if (t >= 1) touched.delete(i);
+        else {
+          const bounce = Math.exp(-5*Math.max(0,t))*cos(11*Math.max(0,t))*(1-ease(t));
+          state.lean = state.fromLean*bounce;
+          state.stretch = 1+state.fromStretch*bounce;
+          growing = true;
+        }
+      }
+    }
+    for (const part of loose) drift(part,dt);
+    // While the bloom is still opening, the scroll loop is already painting it.
+    if (current !== flower) draw(flower,1);
+    if (growing || loose.size) tendFrame = requestAnimationFrame(tend);
+    else tendLast = 0;
+  }
+  function wake() {
+    if (!tendFrame) tendFrame = requestAnimationFrame(tend);
+  }
+
+  function letGo() {
+    if (!grip) return;
+    const {i,part} = grip;
+    grip = null;
+    flower.style.removeProperty('cursor');
+    if (part) {
+      if (reduced.matches) discard(part);
+      else {
+        const slow = Math.min(1,.7/(hypot(part.vx,part.vy) || 1));
+        part.vx *= slow; part.vy *= slow;
+        part.spin = part.vx < 0 ? -1 : 1;
+        part.age = 0;
+      }
+    } else {
+      const state = touched.get(i);
+      if (state && !reduced.matches)
+        touched.set(i,{...state,let: performance.now(),fromLean: state.lean,fromStretch: state.stretch-1});
+      else touched.delete(i);
+    }
+    wake();
+  }
+
+  flower.addEventListener('pointerdown',e => {
+    if (grip || e.button || flower.parentElement !== flowerSlot || current === flower) return;
+    const hit = petalAt(e.clientX,e.clientY);
+    if (!hit) return;
+    grip = {...hit,id: e.pointerId,startX: e.clientX,startY: e.clientY,x: e.clientX,y: e.clientY,part: null};
+    flower.setPointerCapture(e.pointerId);
+    flower.style.cursor = 'grabbing';
+  });
+  flower.addEventListener('pointermove',e => {
+    if (!grip) {
+      if (e.pointerType === 'mouse') flower.style.cursor = petalAt(e.clientX,e.clientY) ? 'grab' : '';
+      return;
+    }
+    if (e.pointerId !== grip.id) return;
+    grip.x = e.clientX; grip.y = e.clientY;
+    if (!grip.part) {
+      tug();
+      if (hypot(grip.x-grip.startX,grip.y-grip.startY) >= PLUCK) pluck();
+    }
+    if (grip.part) { grip.part.x = grip.x; grip.part.y = grip.y; }
+    wake();
+  });
+  // Runs after pointerup and after a cancelled touch.
+  flower.addEventListener('lostpointercapture',e => { if (e.pointerId === grip?.id) letGo(); });
 
   // Start near the section. Leave time in each frame for scrolling and paint.
   const idle = window.requestIdleCallback || (fn => setTimeout(fn,60));

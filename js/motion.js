@@ -101,10 +101,13 @@ copy.addEventListener('click', async () => {
 });
 
 /* ---------------- cursor ---------------- */
+// A red dot replaces the arrow everywhere on the site. It turns blue over anything that can be clicked or dragged.
 const fine = matchMedia('(hover: hover) and (pointer: fine)');
 if (fine.matches) {
-  const scene = document.getElementById('scene');
-  // Grain mask for the cursor. CSS supplies the current signature red.
+  const ACTION = 'a[href], button:not(:disabled), [role="button"], summary, label, input, select, textarea, .pcd-pull, .pcd-hit, .bk-book';
+  // The brain and the footer flower are canvases. They set an inline cursor over their live areas.
+  const live = el => !!el?.closest && (!!el.closest(ACTION) || /pointer|grab/.test(el.style?.cursor));
+  // Grain mask for the cursor. CSS supplies the colours.
   const grain = (() => {
     const n = 96, c = document.createElement('canvas');
     c.width = c.height = n;
@@ -136,11 +139,11 @@ if (fine.matches) {
   });
   document.body.append(box);
 
-  let mx = -100, my = -100, hover = false, down = false, scale = 1, alpha = 1, raf = 0, last = 0, seen = false;
+  let mx = -100, my = -100, grow = false, down = false, scale = 1, alpha = 1, raf = 0, last = 0, seen = false;
   function hide() {
     if (!seen) return;
     seen = down = false;
-    scene.classList.remove('custom-pointer');
+    root.classList.remove('custom-pointer');
     box.classList.remove('on');
     dots[0].el.style.opacity = '';
     cancelAnimationFrame(raf);
@@ -151,15 +154,15 @@ if (fine.matches) {
     raf = 0;
     const dt = last ? Math.min(.05, (now - last) / 1000) : 1 / 60;
     last = now;
-    const kHead = 1, kTrail = 1 - Math.exp(-dt * 36);
+    const kHead = 1, kTrail = portfolioMotion.reduced.matches ? 1 : 1 - Math.exp(-dt * 36);
     let moving = false;
     dots.forEach((p, k) => {
       const tx = k ? dots[k - 1].x : mx, ty = k ? dots[k - 1].y : my, kk = k ? kTrail : kHead;
       p.x += (tx - p.x) * kk; p.y += (ty - p.y) * kk;
       if (Math.abs(tx - p.x) > .08 || Math.abs(ty - p.y) > .08) moving = true; else { p.x = tx; p.y = ty; }
     });
-    const wantScale = down ? .7 : hover ? 2.3 : 1, wantAlpha = hover && !down ? .5 : 1;
-    const kScale = 1 - Math.exp(-dt * 22);
+    const wantScale = down ? .7 : grow ? 2.3 : 1, wantAlpha = grow && !down ? .5 : 1;
+    const kScale = portfolioMotion.reduced.matches ? 1 : 1 - Math.exp(-dt * 22);
     scale += (wantScale - scale) * kScale; alpha += (wantAlpha - alpha) * kScale;
     if (Math.abs(wantScale - scale) > .002 || Math.abs(wantAlpha - alpha) > .002) moving = true; else { scale = wantScale; alpha = wantAlpha; }
     dots.forEach((p, k) => {
@@ -171,24 +174,35 @@ if (fine.matches) {
   }
   const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
 
-  scene.addEventListener('pointermove', e => {
-    if (e.pointerType !== 'mouse' || portfolioMotion.reduced.matches || !fine.matches) return;
+  function hover(el) {
+    box.classList.toggle('on-action', live(el));
+    // The dot also swells over the brain. Elsewhere it stays small enough to read the label beneath it.
+    grow = el?.id === 'scene' && live(el);
+  }
+
+  addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse' || !fine.matches) return;
     mx = e.clientX; my = e.clientY;
     if (!seen) {
       seen = true;
       dots.forEach(p => { p.x = mx; p.y = my; });
-      scene.classList.add('custom-pointer');
+      root.classList.add('custom-pointer');
       box.classList.add('on');
     }
-    hover = scene.style.cursor === 'pointer';
+    hover(e.target);
     kick();
   }, {passive: true});
-  scene.addEventListener('pointerdown', () => { if (seen) { down = true; kick(); } });
-  scene.addEventListener('pointerup', () => { if (seen) { down = false; kick(); } });
-  scene.addEventListener('pointerleave', hide);
-  addEventListener('scroll', hide, {passive: true});
+  // The page can move under a still pointer: scrolling, or a popup opening.
+  addEventListener('pointerover', e => { if (seen && e.pointerType === 'mouse') { hover(e.target); kick(); } }, {passive: true});
+  addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse') hide();
+    else if (seen) { down = true; kick(); }
+  });
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { if (seen) { down = false; kick(); } });
+  root.addEventListener('pointerleave', hide);
+  // The browser draws its own cursor while a link or image is being dragged.
+  addEventListener('dragstart', e => { if (!e.defaultPrevented) hide(); });
   addEventListener('blur', hide);
-  portfolioMotion.reduced.addEventListener('change', hide);
   fine.addEventListener('change', hide);
 }
 })();
