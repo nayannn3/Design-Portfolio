@@ -1,0 +1,19 @@
+/* Smarak: sandstone accent from the app's palette, always light (pj-light) like its research boards. */
+.smarak-case{--accent:#8f5636;--rule:#eadfd6}
+.smarak-case .pj-lede{max-width:40ch;text-wrap:balance}
+.smarak-case .pj-meta{grid-template-columns:1.2fr 1fr 1.6fr}
+.smarak-case .sm-hindi{font-family:"Nirmala UI","Kohinoor Devanagari","Noto Sans Devanagari",sans-serif}
+/* line drawings and scans on white: blend the paper into the page */
+.smarak-case .sm-paper img{mix-blend-mode:multiply;border-radius:0}
+.smarak-case .sm-photo img{border-radius:30px} /* covers the rounded corners in the source image */
+.smarak-case .sm-photo{max-width:340px;justify-self:center}
+.smarak-case .pj-split+.pj-split{margin-top:44px}
+
+.smarak-case .sm-swatches{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:14px 0 0;padding:0;list-style:none}
+.smarak-case .sm-swatches li{display:flex;align-items:flex-end;min-height:120px;padding:16px;border-radius:14px;background:var(--swatch);color:#fff;font-size:14px}
+.smarak-case .sm-swatches li:last-child{color:#0d0400}
+@media (max-width:720px){
+  .smarak-case .pj-meta{grid-template-columns:1fr 1fr}
+  .smarak-case .sm-swatches{gap:8px}
+  .smarak-case .sm-swatches li{min-height:92px;padding:12px;font-size:13px}
+}

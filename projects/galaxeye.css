@@ -1,0 +1,9 @@
+/* GalaxEye: the platform's cyan, darkened to stay readable in the light theme. */
+.galaxeye-case{--accent:#00717c}
+:root[data-theme="dark"] .galaxeye-case{--accent:#19dfea}
+.galaxeye-case .pj-lede{max-width:40ch;text-wrap:balance}
+.galaxeye-case .pj-meta{grid-template-columns:1fr 1.5fr 1.5fr}
+.galaxeye-case .pj-fig+.pj-fig{margin-top:14px}
+@media (max-width:720px){
+  .galaxeye-case .pj-meta{grid-template-columns:1fr 1fr}
+}

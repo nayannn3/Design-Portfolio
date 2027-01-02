@@ -1,0 +1,33 @@
+/* Gallery: a landscape popup with one long wall of photos that scrolls sideways. --tall is the wall's height; columns are
+   sized from it so the photos fit uncropped at rest. Point at one and it grows while its neighbours give way. */
+.pop-frame:has(.photo-gallery){--pad:clamp(16px,2.8vw,36px);width:min(100%,1360px);height:auto;max-height:100%;display:flex;flex-direction:column}
+.pop-frame:has(.photo-gallery) .pop-scroll{height:auto}
+.pj:has(.photo-gallery){padding:0}
+.photo-gallery{--gap:clamp(6px,.9vw,10px);--tall:max(220px,min(100svh - 2 * clamp(12px,4vh,44px) - 110px - var(--pad),600px,52vw))}
+.photo-gallery header{display:flex;align-items:baseline;gap:18px;height:92px;margin:0;padding:22px 76px 0 var(--pad)}
+.pj .photo-gallery h2{font-size:44px}
+.photo-gallery .collection-note{margin:0}
+
+.photo-scroll{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:var(--divider) transparent;padding-bottom:calc(var(--pad) - 14px)}
+.photo-wall{display:flex;gap:var(--gap);box-sizing:content-box;width:calc(var(--tall) * var(--length));height:var(--tall);padding:0 var(--pad) 14px}
+.photo-stack{display:flex;flex-direction:column;gap:var(--gap);flex:var(--wide) 1 0;min-width:0}
+.photo{position:relative;flex:1 1 0;min-width:0;min-height:0;overflow:clip;border-radius:4px;background:var(--surface);cursor:zoom-in;-webkit-tap-highlight-color:transparent}
+.photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+[data-photo="mirror"] img{object-position:50% 0} /* keep faces in view when a neighbour grows */
+[data-photo="portrait"] img{object-position:50% 30%}
+.photo:focus-visible{--focus-gap:-3px}
+
+@media (min-width:721px) and (hover:hover){
+  [data-motion="full"] :is(.photo,.photo-stack){transition:flex-grow var(--dur-slow) var(--ease-out)}
+  [data-motion="full"] .photo:hover{flex-grow:1.35}
+  [data-motion="full"] .photo-stack:hover{flex-grow:calc(var(--wide) * 1.2)}
+}
+@media (max-width:720px){
+  .photo-gallery{--tall:max(220px,min(100svh - 150px,125vw))}
+  .photo-gallery header{display:block;height:auto;padding:30px 72px 18px var(--pad)}
+  .photo-gallery .collection-note{margin-top:8px}
+}
+
+/* The photos settle into place one after another as the popup opens. */
+[data-motion="full"] .photo img{animation:photo-settle .9s var(--ease-out) calc(var(--i) * 55ms) backwards}
+@keyframes photo-settle{from{opacity:0;transform:scale(1.15)}}

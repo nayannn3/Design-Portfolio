@@ -25,52 +25,15 @@ const EASE_OUT = 'cubic-bezier(.16,1,.3,1)', EASE_MOVE = 'cubic-bezier(.7,0,.15,
 /* ---------------- projects ---------------- */
 // page: true loads projects/<id>.js. covers: tile images, for a project with no hand-drawn tile in ART below.
 const PROJECTS = [
-  {id:'coop-checkout', title:'Co-op checkout', kind:'Case study', group:'projects', year:2025, stage:'top'},
   {id:'gentle', title:'Gentle', kind:'Case study', group:'projects', year:2026, stage:'top', page:true, featured:true},
-  {id:'clinic-waiting', title:'Clinic waiting room', kind:'Case study', group:'projects', year:2024, stage:'top'},
-  {id:'pharmacy-labels', title:'Pharmacy labels', kind:'Case study', group:'projects', year:2023, stage:'top'},
-  {id:'photo-gallery', title:'Photo gallery', kind:'Photos I’ve taken', group:'fun-stuff', page:true},
-  {id:'game-library', title:'Video game library', kind:'Games I’ve played', group:'fun-stuff', page:true},
-  {id:'movie-library', title:'Movie library', kind:'Films I’ve watched', group:'fun-stuff', page:true},
-  {id:'music-library', title:'Music library', kind:'My favourite albums', group:'fun-stuff', page:true},
-  {id:'bookshelf', title:'Bookshelf', kind:'Books I’ve read', group:'fun-stuff', page:true},
-  {id:'saved-links', title:'Saved links', kind:'Links I keep going back to', group:'fun-stuff', page:true}
-];
-
-// Shelf order. Each entry is the filename in assets/games (without .jpg), title and original release year.
-const GAMES = [
-  // Start with one box from each series.
-  ['gta-v', 'Grand Theft Auto V', 2013],
-  ['metro-exodus', 'Metro Exodus', 2019],
-  ['max-payne', 'Max Payne', 2001],
-  ['god-of-war', 'God of War', 2018],
-  ['arkham-knight', 'Batman: Arkham Knight', 2015],
-
-  ['gta', 'Grand Theft Auto', 1997],
-  ['london-1969', 'Grand Theft Auto: London 1969', 1999],
-  ['london-1961', 'Grand Theft Auto: London 1961', 1999],
-  ['gta-2', 'Grand Theft Auto 2', 1999],
-  ['gta-iii', 'Grand Theft Auto III', 2001],
-  ['gta-vice-city', 'Grand Theft Auto: Vice City', 2002],
-  ['gta-san-andreas', 'Grand Theft Auto: San Andreas', 2004],
-  ['gta-iv', 'Grand Theft Auto IV', 2008],
-  ['gta-tlad', 'Grand Theft Auto IV: The Lost and Damned', 2009],
-  ['gta-tbogt', 'Grand Theft Auto: The Ballad of Gay Tony', 2009],
-  ['gta-online', 'Grand Theft Auto Online', 2013],
-  ['gta-trilogy', 'Grand Theft Auto: The Trilogy – The Definitive Edition', 2021],
-  ['metro-2033', 'Metro 2033', 2010],
-  ['metro-last-light', 'Metro: Last Light', 2013],
-  ['metro-2033-redux', 'Metro 2033 Redux', 2014],
-  ['metro-last-light-redux', 'Metro: Last Light Redux', 2014],
-  ['metro-awakening', 'Metro Awakening', 2024],
-  ['max-payne-2', 'Max Payne 2: The Fall of Max Payne', 2003],
-  ['max-payne-3', 'Max Payne 3', 2012],
-  ['arkham-asylum', 'Batman: Arkham Asylum', 2009],
-  ['arkham-city', 'Batman: Arkham City', 2011],
-  ['arkham-origins', 'Batman: Arkham Origins', 2013],
-  ['arkham-blackgate', 'Batman: Arkham Origins Blackgate', 2013],
-  ['arkham-vr', 'Batman: Arkham VR', 2016],
-  ['arkham-shadow', 'Batman: Arkham Shadow', 2024]
+  {id:'smarak', title:'Smarak', kind:'Case study', group:'projects', stage:'top', page:true},
+  {id:'galaxeye', title:'GalaxEye', kind:'Case study', group:'projects', stage:'top', page:true},
+  {id:'photo-gallery', title:'Gallery', kind:'My clicks and art', group:'fun-stuff', page:true},
+  {id:'game-library', title:'My favourite videogames', kind:'These games made an impression, will revisit them again!', group:'fun-stuff', page:true},
+  {id:'movie-library', title:'Films I like', kind:'I would love to rewatch these with someone', group:'fun-stuff', page:true},
+  {id:'music-library', title:'My favourite albums', kind:'Pick a record to see the artwork and read about the album.', group:'fun-stuff', page:true},
+  {id:'bookshelf', title:'Books on my shelf', kind:'Pick a book to take it off the shelf, then pick it again to open it.', group:'fun-stuff', page:true},
+  {id:'saved-links', title:'Saved links', kind:'Links I’ve saved and keep going back to', group:'fun-stuff', page:true}
 ];
 
 // Each record uses a square cover in assets/albums named after its id.
@@ -109,16 +72,12 @@ const ALBUMS = [
 ];
 
 const LIBRARIES = {
-  'game-library': {type: 'game', folder: 'games', items: GAMES.map(([id, title, year]) => ({id, title, year}))},
   'music-library': {type: 'album', folder: 'albums', items: ALBUMS}
 };
 
 /* ---------------- canvas artwork ---------------- */
 document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
-  <linearGradient id="cv-mint" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3be0a6"/><stop offset="1" stop-color="#139168"/></linearGradient>
   <linearGradient id="cv-orange" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb347"/><stop offset=".55" stop-color="#ff7a3d"/><stop offset="1" stop-color="#ff5b79"/></linearGradient>
-  <linearGradient id="cv-amber" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#dd8f33"/><stop offset=".55" stop-color="#b8691d"/><stop offset="1" stop-color="#8a4b12"/></linearGradient>
-  <radialGradient id="cv-violet" cx=".5" cy=".15" r=".9"><stop offset="0" stop-color="#9a86ff"/><stop offset=".55" stop-color="#4b3bb8"/><stop offset="1" stop-color="#0d0d12"/></radialGradient>
   <linearGradient id="cv-chrome" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f4f4"/><stop offset=".5" stop-color="#b5b5b5"/><stop offset="1" stop-color="#6a6a6a"/></linearGradient>
   <linearGradient id="cv-dusk" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ec704c"/><stop offset=".58" stop-color="#ffcb88"/><stop offset="1" stop-color="#f4a46a"/></linearGradient>
 </defs></svg>`);
@@ -128,81 +87,35 @@ const t = (x, y, size, fill, text, weight = 600, anchor = 'start') =>
   `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}" ${FONT}>${text}</text>`;
 const svg = inner => `<svg viewBox="0 0 200 260" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">${inner}</svg>`;
 const PX = 55, PY = 22, PW = 90, PH = 188; // the phone used by several tiles
-function phone(screen, fill) {
+function phone(screen, fill, cutout = true) {
   return `<rect x="${PX - 3.5}" y="${PY - 3.5}" width="${PW + 7}" height="${PH + 7}" rx="${PW * .2}" fill="#050505" stroke="#3b3b3b" stroke-width="1"/>
     <rect x="${PX}" y="${PY}" width="${PW}" height="${PH}" rx="${PW * .17}" fill="${fill}"/>${screen}
-    <rect x="${PX + PW * .36}" y="${PY + 5}" width="${PW * .28}" height="7" rx="3.5" fill="#050505"/>`;
-}
-function coopA() {
-  const rows = [['#f2b33d', 34], ['#e86a5a', 44], ['#7cc4a4', 28]].map(([c, l], k) => {
-    const yy = PY + 56 + k * 21;
-    return `<circle cx="${PX + 15}" cy="${yy}" r="6" fill="${c}"/><rect x="${PX + 25}" y="${yy - 5}" width="${l}" height="4" rx="2" fill="#2b2b2b"/>
-      <rect x="${PX + 25}" y="${yy + 1}" width="${l - 12}" height="3" rx="1.5" fill="#c9c5bc"/><rect x="${PX + PW - 20}" y="${yy - 3}" width="10" height="5" rx="2" fill="#d9d5cc"/>`;
-  }).join('');
-  return svg(phone(`
-    <rect x="${PX + 7}" y="${PY + 18}" width="${PW - 14}" height="22" rx="7" fill="url(#cv-mint)"/>
-    ${t(PX + 13, PY + 32, 6.5, '#fff', 'Pickup order', 700)}${rows}
-    <rect x="${PX + 8}" y="${PY + 124}" width="${PW - 16}" height="1" fill="#e2ded6"/>
-    ${t(PX + 10, PY + 140, 6, '#8a857c', 'Total', 500)}${t(PX + PW - 10, PY + 141, 9.5, '#111', '£18.40', 700, 'end')}
-    <rect x="${PX + 8}" y="${PY + PH - 32}" width="${PW - 16}" height="20" rx="10" fill="#1f8a5c"/>
-    ${t(PX + PW / 2, PY + PH - 19, 6.5, '#fff', 'Pay now', 700, 'middle')}`, '#f7f6f2'));
-}
-function coopB() {
-  const bars = [34, 31, 29, 27, 24, 22].map((v, i) => {
-    const h = v * 2.2;
-    return `<rect x="${40 + i * 21}" y="${196 - h}" width="13" height="${h}" rx="3" fill="${i === 5 ? 'url(#cv-mint)' : '#2e2e2e'}"/>`;
-  }).join('');
-  return svg(`<rect x="22" y="34" width="156" height="180" rx="14" fill="#1c1c1c" stroke="#2a2a2a"/>
-    ${t(36, 58, 8, '#8c8c8c', 'Checkout drop-off', 500)}${t(36, 96, 34, '#fff', '22%', 700)}
-    <rect x="118" y="74" width="46" height="16" rx="8" fill="#13392b"/>${t(141, 85, 7.5, '#3be0a6', '−12 pts', 700, 'middle')}
-    ${t(36, 112, 7.5, '#6f6f6f', 'from 34% · 40 members', 500)}${bars}`);
+    ${cutout ? `<rect x="${PX + PW * .36}" y="${PY + 5}" width="${PW * .28}" height="7" rx="3.5" fill="#050505"/>` : ''}`;
 }
 function gentle() {
   return svg(phone(`
     <image href="assets/gentle/gentle-white.svg" x="${PX + PW * .2}" y="${PY}"
       width="${PW * .6}" height="${PH}" preserveAspectRatio="xMidYMid meet"/>`, '#2F4A1E'));
 }
-function clinicA() {
-  const rows = [0, 1].map(k => `<rect x="${PX + 8}" y="${PY + 122 + k * 18}" width="${PW - 16}" height="13" rx="5" fill="#f1ebe3"/>
-    <rect x="${PX + 13}" y="${PY + 127 + k * 18}" width="${30 + k * 10}" height="3" rx="1.5" fill="#bcb3a7"/>`).join('');
-  return svg(phone(`
-    <rect x="${PX + 6}" y="${PY + 16}" width="${PW - 12}" height="96" rx="12" fill="url(#cv-orange)"/>
-    ${t(PX + 14, PY + 34, 6, '#fff', 'Your wait, honestly', 600)}${t(PX + 14, PY + 70, 24, '#fff', '15–25', 700)}${t(PX + 14, PY + 84, 8, '#fff', 'minutes', 500)}
-    <rect x="${PX + 14}" y="${PY + 94}" width="${PW - 28}" height="4" rx="2" fill="#fff" fill-opacity=".35"/>
-    <rect x="${PX + 14}" y="${PY + 94}" width="${(PW - 28) * .55}" height="4" rx="2" fill="#fff"/>${rows}
-    <rect x="${PX + 8}" y="${PY + PH - 30}" width="${PW - 16}" height="19" rx="9.5" fill="#1b1b1b"/>
-    ${t(PX + PW / 2, PY + PH - 18, 5.8, '#fff', 'Text me when I’m next', 600, 'middle')}`, '#fffaf4'));
+// Screens from the Smarak app, cropped to the phone's screen. The splash image already has its own camera cut-out.
+const smarakScreen = (name, cutout) => svg(phone(`
+    <image href="assets/smarak/${name}.webp" x="${PX - 3}" y="${PY - 3}" width="${PW + 6}" height="${PH + 6}"
+      preserveAspectRatio="xMidYMin slice" style="clip-path:inset(3px round ${PW * .17}px)"/>`, '#0d0400', cutout));
+const smarakSplash = () => smarakScreen('tile-splash', false), smarakHome = () => smarakScreen('tile-home', true);
+function orbits() {
+  const sat = (x, y, c, a) => `<g transform="translate(${x} ${y}) rotate(${a})" fill="${c}"><rect x="-4" y="-4" width="8" height="8" rx="1.5"/><rect x="-15" y="-3" width="9" height="6" rx="1"/><rect x="6" y="-3" width="9" height="6" rx="1"/></g>`;
+  const orbit = (rx, ry, a, c) => `<ellipse rx="${rx}" ry="${ry}" transform="rotate(${a})" fill="none" stroke="${c}" stroke-opacity=".65" stroke-width="1.3" stroke-dasharray="4 3"/>`;
+  return svg(`<rect x="18" y="34" width="164" height="180" rx="14" fill="#021b1d" stroke="#0d4247"/>
+    <path d="M59 34v180M100 34v180M141 34v180M18 79h164M18 124h164M18 169h164" stroke="#0a3337" stroke-width="1"/>
+    <g transform="translate(100 124)">${orbit(72, 40, -28, '#ff5c5c')}${orbit(64, 27, 8, '#2fbf85')}
+      <circle r="25" fill="#0891a5"/>
+      <path d="M-25 0h50M-21.5 -12.5h43M-21.5 12.5h43M0 -25v50" stroke="#5fe9f5" stroke-opacity=".6" fill="none"/>
+      <ellipse rx="12" ry="25" fill="none" stroke="#5fe9f5" stroke-opacity=".6"/>
+      ${sat(-63.6, 33.8, '#ff5c5c', -40)}${sat(63.4, 8.9, '#2fbf85', 30)}</g>`);
 }
-function clinicB() {
-  const rows = [['Dr. Rao', '15–25 min', .55], ['Dr. Lim', '30–40 min', .3], ['Nurse clinic', '5–10 min', .85]].map(([n, r, p], k) => {
-    const yy = 80 + k * 24;
-    return `${t(36, yy, 7.5, '#d8d8d8', n, 600)}${t(164, yy, 7.5, '#ff9a4d', r, 700, 'end')}
-      <rect x="36" y="${yy + 6}" width="128" height="3" rx="1.5" fill="#262626"/><rect x="36" y="${yy + 6}" width="${128 * p}" height="3" rx="1.5" fill="url(#cv-orange)"/>`;
-  }).join('');
-  return svg(`<rect x="22" y="46" width="156" height="110" rx="9" fill="#0b0b0b" stroke="#333" stroke-width="1.5"/>
-    ${t(36, 63, 6, '#6e6e6e', 'NOW WAITING', 700)}<circle cx="160" cy="61" r="3" fill="#3be0a6"/>${rows}
-    <rect x="92" y="156" width="16" height="24" fill="#2a2a2a"/><rect x="66" y="180" width="68" height="6" rx="3" fill="#2a2a2a"/>`);
-}
-function pharmA() {
-  const ridges = [0, 1, 2, 3, 4, 5, 6].map(i => `<rect x="${73 + i * 8.5}" y="37" width="2" height="18" rx="1" fill="#d4d4d4"/>`).join('');
-  return svg(`<ellipse cx="100" cy="206" rx="44" ry="6" fill="#000" opacity=".5"/>
-    <rect x="68" y="34" width="64" height="24" rx="5" fill="#f2f2f2"/>${ridges}
-    <rect x="72" y="58" width="56" height="8" fill="#9c5a18"/>
-    <rect x="60" y="64" width="80" height="140" rx="16" fill="url(#cv-amber)"/>
-    <rect x="60" y="98" width="80" height="72" fill="#fbfaf6"/>
-    ${t(100, 124, 15, '#141414', 'TAKE 2', 800, 'middle')}${t(100, 138, 7, '#d0482b', '8 AM · with food', 700, 'middle')}
-    <rect x="72" y="148" width="56" height="1" fill="#ddd8cf"/>${t(100, 160, 5.5, '#8a857c', 'Amoxicillin 500 mg', 500, 'middle')}
-    <rect x="66" y="70" width="7" height="128" rx="3.5" fill="#fff" opacity=".22"/>`);
-}
-function pharmB() {
-  return svg(phone(`
-    <rect x="${PX}" y="${PY}" width="${PW}" height="${PH}" rx="${PW * .17}" fill="url(#cv-violet)"/>
-    ${t(PX + PW / 2, PY + 46, 7, '#cfc8ff', 'Tuesday 12', 500, 'middle')}${t(PX + PW / 2, PY + 74, 25, '#fff', '8:00', 300, 'middle')}
-    <rect x="${PX + 7}" y="${PY + 92}" width="${PW - 14}" height="34" rx="9" fill="#26262e" fill-opacity=".94"/>
-    <rect x="${PX + 13}" y="${PY + 99}" width="11" height="11" rx="3" fill="#8f7bff"/>
-    ${t(PX + 29, PY + 105, 6, '#fff', 'Take 2 tablets', 700)}${t(PX + 29, PY + 115, 5.2, '#a9a9b8', 'with food · now', 500)}
-    <rect x="${PX + 7}" y="${PY + 131}" width="${PW - 14}" height="22" rx="8" fill="#26262e" fill-opacity=".7"/>
-    <rect x="${PX + 13}" y="${PY + 139}" width="34" height="3" rx="1.5" fill="#6d6d80"/>`, '#0d0d12'));
+function areaMap() {
+  return svg(`<rect x="8" y="66" width="184" height="117" rx="8" fill="#050505" stroke="#3b3b3b"/>
+    <image href="assets/galaxeye/area.webp" x="12" y="70" width="176" height="110" preserveAspectRatio="xMidYMid slice" style="clip-path:inset(0 round 5px)"/>`);
 }
 function prints() {
   return svg(`<g transform="rotate(12 100 112)">
@@ -330,7 +243,7 @@ function chain() {
     <path d="M80 136H97" stroke="#c6f432" stroke-width="12"/></g>`);
 }
 const ART = {
-  'coop-checkout': [coopA, coopB], 'gentle': [gentle], 'clinic-waiting': [clinicA, clinicB], 'pharmacy-labels': [pharmA, pharmB],
+  'gentle': [gentle], 'smarak': [smarakSplash, smarakHome], 'galaxeye': [orbits, areaMap],
   'photo-gallery': [prints, camera], 'game-library': [gamepad, handheld],
   'movie-library': [slate, ticket], 'music-library': [album, turntable],
   'bookshelf': [shelf, openBook], 'saved-links': [bookmarks, chain]
@@ -772,20 +685,15 @@ function sampleProjectHTML(p) {
 }
 
 // Keep the collection in place behind the cover. Browsing within the viewer
-// replaces its history entry so Back returns to the original game or record.
+// replaces its history entry so Back returns to the original record.
 let coverIndex = -1, coverOpener = null;
 function buildLibrary({type, folder, items}) {
   const covers = popBody.querySelector('[data-covers]');
-  covers.innerHTML = items.map(({id, title, artist}) => {
+  // A page can lay out its own buttons; otherwise fill in a plain list.
+  if (!covers.childElementCount) covers.innerHTML = items.map(({id, title}) => {
     const src = `assets/${folder}/${id}.jpg`;
-    if (type === 'album') {
-      return `<button type="button" class="record" data-album="${id}">
-        <span class="sleeve"><img src="${src}" loading="lazy" decoding="async" alt=""></span>
-        <b>${esc(title)}</b><span class="record-artist">${esc(artist)}</span>
-      </button>`;
-    }
-    return `<button type="button" class="game-box" data-game="${id}" title="${esc(title)}">
-      <span class="game-case"><img src="${src}" loading="lazy" decoding="async" alt="${esc(title)}"></span>
+    return `<button type="button" data-album="${id}" aria-label="Enlarge ${esc(title)} artwork">
+      <img src="${src}" alt="">
     </button>`;
   }).join('');
   covers.addEventListener('click', e => {
@@ -830,10 +738,10 @@ function syncCover() {
     coverOpener = null;
     return;
   }
-  const {id, title, artist, year, edition, description} = items[coverIndex];
+  const {id, title, alt, artist, year, edition, description} = items[coverIndex];
   const img = viewer.querySelector('.cover-art');
   img.src = `assets/${folder}/${id}.jpg`;
-  img.alt = title + ' cover art';
+  img.alt = alt || title + ' cover art';
   viewer.querySelector('#cover-title').textContent = edition ? `${title} (${edition})` : title;
   viewer.querySelector('.cover-meta').textContent = [artist, year].filter(Boolean).join(' · ');
   viewer.querySelector('.cover-description').textContent = description || '';
@@ -863,10 +771,11 @@ function showPopup(p, page, animate) {
   if (popClosing) { popClosing.forEach(a => a.cancel()); popClosing = null; }
   popId = id;
   popBody.innerHTML = page ? page.html : sampleProjectHTML(p);
-  popKeys = page && page.init ? page.init(popBody.firstElementChild) || null : null;
+  if (page?.library) LIBRARIES[id] = page.library;
+  if (LIBRARIES[id]) buildLibrary(LIBRARIES[id]);
+  popKeys = page && page.init ? page.init(popBody.firstElementChild, LIBRARIES[id]?.items) || null : null;
   popClose.setAttribute('aria-label', p.group === 'fun-stuff' ? 'Close collection' : 'Close project');
   popFrame.setAttribute('aria-labelledby', 'pop-title');
-  if (LIBRARIES[id]) buildLibrary(LIBRARIES[id]);
   pop.hidden = false;
   popScroll.scrollTop = 0;
   updateInert();

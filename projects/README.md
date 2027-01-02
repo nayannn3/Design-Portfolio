@@ -51,6 +51,8 @@ A page can pass `init(article)` to `registerProject`. It runs every time the pag
 ## Fun Stuff
 
 The collections are pages here too.
-- `photo-gallery`, `game-library`, `movie-library` and `music-library` keep their styles in `css/site.css`. The game and album lists are `GAMES` and `ALBUMS` in `js/canvas.js`.
+- `photo-gallery` has `PHOTOS` and `LAYOUT` at the top of `photo-gallery.js`. Its `library` list tells `js/canvas.js` which images to open in the full-size viewer.
+- The album list for `music-library` is `ALBUMS` in `js/canvas.js`.
+- `game-library` has `GAMES` at the top of `game-library.js` (cover filename, title, year and two light colours). The setup is CSS 3D: `box()` builds each cuboid, and the styles size everything in `--u`.
 - `bookshelf` has its list of books at the top of `bookshelf.js` (title, author, year, pages, height on the shelf, cover colours and a note). Its interaction is inspired by grokipedia.com, which the page credits.
 - `saved-links` has `LINKS` at the top of `saved-links.js`. Each link has an `icon` (a 64 px favicon saved in `assets/links/`) and `tags` (keys of `TAGS`). Filter chips only appear for tags that have links.

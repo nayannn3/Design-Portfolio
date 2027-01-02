@@ -35,11 +35,9 @@ registerProject({
   html: /* html */ `
 <article class="collection saved-links" aria-labelledby="pop-title">
   <header>
-    <p class="pj-eyebrow">Saved links</p>
-    <h2 id="pop-title">Saved links.</h2>
-    <p class="collection-note">Links I’ve saved and keep going back to: studios, tools, motion, code and the writing behind them.</p>
+    <h2 id="pop-title">Saved links</h2>
+    <p class="collection-note">Links I’ve saved and keep going back to</p>
   </header>
-  <h3 class="ln-heading">From my bookmarks</h3>
   <div class="ln-filters" role="group" aria-label="Show links about">
     ${chip('all', 'All', LINKS.length, true)}
     ${Object.entries(TAGS).filter(([tag]) => count(tag)).map(([tag, label]) => chip(tag, label, count(tag), false)).join('')}

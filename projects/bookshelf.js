@@ -25,7 +25,13 @@ const BOOKS = [
     about: 'The Big Bang, black holes and the nature of time, explained for readers with no maths. The only equation in the book is E = mc².'},
   {title: 'The Monk Who Sold His Ferrari', author: 'Robin Sharma', year: 1997, pages: 198, height: 210,
     bg: '#e07a2f', fg: '#fff7ea', accent: '#8f1f1a',
-    about: 'A fable about a burned-out lawyer who gives up his career, travels to the Himalayas and comes back with lessons on living with purpose.'}
+    about: 'A fable about a burned-out lawyer who gives up his career, travels to the Himalayas and comes back with lessons on living with purpose.'},
+  {title: '1984', author: 'George Orwell', year: 1949, pages: 328, height: 222,
+    bg: '#22313a', fg: '#f3ead8', accent: '#d8432f',
+    about: 'Winston Smith rewrites old news for a Party that watches everyone, then risks a secret diary and a love affair. It gave us Big Brother, doublethink and Room 101.'},
+  {title: 'Harry Potter and the Cursed Child', author: 'J.K. Rowling, John Tiffany & Jack Thorne', spineAuthor: 'Rowling', year: 2016, pages: 320, height: 238,
+    bg: '#d9a92e', fg: '#1d1710', accent: '#5b2418',
+    about: 'A play set nineteen years after the Battle of Hogwarts. Harry’s son Albus struggles with the family legacy, and his attempt to put right an old wrong with a stolen Time-Turner unravels the present.'}
 ];
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
@@ -40,9 +46,7 @@ registerProject({
   html: /* html */ `
 <article class="collection bookshelf" aria-labelledby="pop-title" data-state="">
   <header>
-    <p class="pj-eyebrow">Bookshelf</p>
-    <h2 id="pop-title">Books I’ve read</h2>
-    <p class="collection-note">Pick a book to take it off the shelf, then pick it again to open it.</p>
+    <h2 id="pop-title">Books on my shelf</h2>
   </header>
 
   <div class="bk-stage">
